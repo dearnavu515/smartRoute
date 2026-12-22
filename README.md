@@ -48,3 +48,22 @@ python backend/test_dijkstra.py
 # 2. Test FastAPI Endpoints (stops, analytics, routing, AI chat)
 python backend/test_api.py
 ```
+
+---
+
+## 4. Roadmap: Remaining 50% (50% → 100%)
+
+1. **Time-Dependent Routing & Live Delay Adaptation (60% → 70%)**
+   - Make Dijkstra graph weights **time-dependent** (`dijkstra.py`) so transfer wait times from `schedules` directly influence path selection instead of only post-processing arrival times.
+   - Integrate additional **KSRTC & city bus corridors** (`data_ingestion.py`) and peak-hour/delay ETA adjustments.
+
+2. **User Profiles, Saved Trips & Unified QR Ticketing (70% → 80%)**
+   - Add user authentication, saved favorites/recent journeys, and a simulated **Kochi1 Multimodal QR Pass** covering Metro + Water Metro + Feeder Bus fares.
+
+3. **Production Database, Real Telemetry & Frontend Parity (80% → 90%)**
+   - Migrate SQLite (`smartroute.db`) to **PostgreSQL + PostGIS** (`backend/init_postgis.sql`) for spatial indexing (`GIST`, `ST_DWithin`).
+   - Connect live operator **GTFS-RT / GPS telemetry** feeds to `/api/tracking/update` and sync the React frontend (`frontend/src/`) + offline PWA Service Worker (`frontend/public/sw.js`).
+
+4. **Testing, HTTPS Deployment & Final Evaluation (90% → 100%)**
+   - Expand automated tests for `/api/transit/analytics`, scheduled `departure_time` edge cases, geolocation routing, and WebSocket tracking.
+   - Deploy over **HTTPS** (required for mobile Browser Geolocation API) and prepare final benchmarks, architecture diagrams, and demo documentation.
