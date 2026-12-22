@@ -1,9 +1,15 @@
 import sys
 import os
+from dotenv import load_dotenv
 
 backend_dir = os.path.dirname(os.path.abspath(__file__))
+project_root = os.path.dirname(backend_dir)
 if backend_dir not in sys.path:
     sys.path.insert(0, backend_dir)
+
+# Load GEMINI_API_KEY / DATABASE_URL from .env if present
+load_dotenv(os.path.join(project_root, ".env"))
+load_dotenv(os.path.join(backend_dir, ".env"))
 
 
 
@@ -11,7 +17,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
-from app.routers import transit, routing, ai_assistant
+from app.routers import transit, routing, ai_assistant, tracking
 
 app = FastAPI(
     title="smartRoute MaaS API",
@@ -32,6 +38,7 @@ app.add_middleware(
 app.include_router(transit.router)
 app.include_router(routing.router)
 app.include_router(ai_assistant.router)
+app.include_router(tracking.router)
 
 # Mount Frontend
 frontend_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "frontend")

@@ -14,7 +14,12 @@ export default function JourneyPlanner({
   loading,
   preference = "fastest",
   onPreferenceChange,
-  onSelectOption
+  onSelectOption,
+  userLocation,
+  gpsLoading = false,
+  gpsError = null,
+  onClearGpsError,
+  onUseMyCurrentLocation
 }) {
   const handleSubmit = (e) => {  //when you press submit
     e.preventDefault();  //Stops standard browser form reload.
@@ -39,21 +44,33 @@ export default function JourneyPlanner({
 
     return (
       <div className="space-y-1.5">
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-1">
           <label className="text-xs font-semibold text-slate-600 uppercase tracking-wider flex items-center gap-1">
             {isOrigin ? "🚀 Starting Point" : "🏁 Destination Point"}
           </label>
-          <button
-            type="button"
-            onClick={() => onSetPickingMode(isPickingThis ? null : type)}
-            className={`text-[11px] px-2 py-0.5 rounded-full font-medium border transition flex items-center gap-1 ${
-              isPickingThis
-                ? "bg-blue-600 text-white border-blue-600 animate-pulse"
-                : "bg-white text-blue-600 border-blue-300 hover:bg-blue-50"
-            }`}
-          >
-            🎯 {isPickingThis ? "Picking on Map..." : "Pick on Map"}
-          </button>
+          <div className="flex items-center gap-1">
+            {isOrigin && onUseMyCurrentLocation && (
+              <button
+                type="button"
+                disabled={gpsLoading}
+                onClick={onUseMyCurrentLocation}
+                className="text-[11px] px-2 py-0.5 rounded-full font-medium border bg-emerald-50 text-emerald-700 border-emerald-300 hover:bg-emerald-100 disabled:opacity-60 transition"
+              >
+                {gpsLoading ? "📡 Locating..." : "📍 Use My Current Location"}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => onSetPickingMode(isPickingThis ? null : type)}
+              className={`text-[11px] px-2 py-0.5 rounded-full font-medium border transition flex items-center gap-1 ${
+                isPickingThis
+                  ? "bg-blue-600 text-white border-blue-600 animate-pulse"
+                  : "bg-white text-blue-600 border-blue-300 hover:bg-blue-50"
+              }`}
+            >
+              🎯 {isPickingThis ? "Picking on Map..." : "Pick on Map"}
+            </button>
+          </div>
         </div>
 
         {point && typeof point === "object" && point.name ? (
@@ -105,6 +122,20 @@ export default function JourneyPlanner({
       <form onSubmit={handleSubmit} className="bg-slate-50 p-3.5 rounded-xl border border-slate-200 space-y-3 shadow-sm">
         {/* Origin */}
         {renderPointInput("origin", origin, onSelectOrigin)}
+
+        {gpsError && (
+          <div className="p-2 rounded-lg border border-rose-200 bg-rose-50 text-rose-800 text-[11px] flex items-center justify-between gap-2">
+            <span>{gpsError}</span>
+            {onClearGpsError && (
+              <button type="button" onClick={onClearGpsError} className="font-bold px-1">✕</button>
+            )}
+          </div>
+        )}
+        {!gpsError && userLocation && (
+          <div className="p-2 rounded-lg border border-sky-200 bg-sky-50 text-sky-900 text-[10px] font-mono">
+            GPS: {userLocation.lat.toFixed(5)}, {userLocation.lon.toFixed(5)} • ±{Math.round(userLocation.accuracy || 0)}m
+          </div>
+        )}
 
         {/* Swap Button */}
         <div className="flex justify-center -my-1">

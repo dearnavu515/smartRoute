@@ -27,3 +27,8 @@ build/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Local LLM model weights & binaries
+backend/models/
+backend/llama_bin/
+*.gguf

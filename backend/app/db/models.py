@@ -78,3 +78,13 @@ class FareRule(Base):
     origin_id = Column(String, nullable=False)
     destination_id = Column(String, nullable=False)
     fare = Column(Float, nullable=False)
+
+
+class Schedule(Base):
+    __tablename__ = "schedules"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    route_id = Column(String, nullable=False, index=True)
+    stop_id = Column(String, nullable=False, index=True)
+    mode = Column(String, nullable=False)
+    departure_min = Column(Integer, nullable=False, index=True)

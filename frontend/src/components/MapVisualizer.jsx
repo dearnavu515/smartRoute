@@ -33,7 +33,14 @@ export default function MapVisualizer({
   destination,
   pickingMode,
   onSelectPoint,
-  onCancelPickingMode
+  onCancelPickingMode,
+  userLocation,
+  gpsLoading = false,
+  gpsTracking = false,
+  gpsError = null,
+  onStartLiveTracking,
+  onStopLiveTracking,
+  onClearGpsError
 }) {
   const mapRef = useRef(null);
   const leafletMap = useRef(null);
@@ -41,6 +48,10 @@ export default function MapVisualizer({
   const networkLayerRef = useRef(null);
   const routeLayerRef = useRef(null);
   const markersLayerRef = useRef(null);
+  const userLocationLayerRef = useRef(null);
+  const userMarkerRef = useRef(null);
+  const userCircleRef = useRef(null);
+  const centeredOnTrackingRef = useRef(false);
 
   const [mapType, setMapType] = useState("google_streets");
   const [searchQuery, setSearchQuery] = useState("");
@@ -61,6 +72,7 @@ export default function MapVisualizer({
       networkLayerRef.current = L.layerGroup().addTo(map);
       routeLayerRef.current = L.layerGroup().addTo(map);
       markersLayerRef.current = L.layerGroup().addTo(map);
+      userLocationLayerRef.current = L.layerGroup().addTo(map);
 
       leafletMap.current = map;
     }
@@ -87,6 +99,54 @@ export default function MapVisualizer({
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [pickingMode, onCancelPickingMode]);
+
+  // Update distinct blue user GPS marker in-place (without recreating marker or re-rendering map)
+  useEffect(() => {
+    const map = leafletMap.current;
+    const layer = userLocationLayerRef.current;
+    if (!map || !layer) return;
+
+    if (!userLocation) {
+      layer.clearLayers();
+      userMarkerRef.current = null;
+      userCircleRef.current = null;
+      centeredOnTrackingRef.current = false;
+      return;
+    }
+
+    const { lat, lon, accuracy, timestamp } = userLocation;
+    const popupHtml = `<b>Your Current Location</b><br/><span style="font-family:monospace;font-size:11px;">${lat.toFixed(5)}, ${lon.toFixed(5)}</span><br/><span style="font-size:10px;color:#64748b;">±${Math.round(accuracy || 0)}m • ${new Date(timestamp || Date.now()).toLocaleTimeString()}</span>`;
+
+    if (!userMarkerRef.current) {
+      const blueIcon = L.divIcon({
+        className: "",
+        html: `<div style="position:relative;width:22px;height:22px;display:flex;align-items:center;justify-content:center;"><div style="position:absolute;width:22px;height:22px;border-radius:50%;background:rgba(37,99,235,0.28);animation:ping 1.5s infinite;"></div><div style="width:14px;height:14px;border-radius:50%;background:#2563eb;border:3px solid white;box-shadow:0 2px 6px rgba(0,0,0,0.35);"></div></div>`,
+        iconSize: [22, 22],
+        iconAnchor: [11, 11]
+      });
+      userMarkerRef.current = L.marker([lat, lon], { icon: blueIcon }).addTo(layer).bindPopup(popupHtml);
+      userCircleRef.current = L.circle([lat, lon], {
+        radius: Math.min(accuracy || 30, 150),
+        color: "#2563eb",
+        fillColor: "#60a5fa",
+        fillOpacity: 0.16,
+        weight: 1
+      }).addTo(layer);
+    } else {
+      userMarkerRef.current.setLatLng([lat, lon]);
+      userMarkerRef.current.setPopupContent(popupHtml);
+      userCircleRef.current?.setLatLng([lat, lon]);
+      userCircleRef.current?.setRadius(Math.min(accuracy || 30, 150));
+    }
+
+    if (gpsTracking && !centeredOnTrackingRef.current) {
+      map.setView([lat, lon], Math.max(map.getZoom(), 15));
+      centeredOnTrackingRef.current = true;
+    }
+    if (!gpsTracking) {
+      centeredOnTrackingRef.current = false;
+    }
+  }, [userLocation, gpsTracking]);
 
   // Map Click Listener (Arbitrary Point Selection or Picking Mode)
   useEffect(() => {
@@ -342,6 +402,54 @@ export default function MapVisualizer({
                 </div>
               </div>
             ))}
+          </div>
+        )}
+      </div>
+
+      {/* Live GPS Tracking Toggle & Coordinates Pill */}
+      <div className="absolute bottom-5 left-4 z-10 flex flex-col gap-1.5 max-w-xs">
+        <div className="bg-white/95 backdrop-blur-md border border-slate-200 shadow-md rounded-xl p-1 flex items-center gap-1 text-xs w-fit">
+          {!gpsTracking ? (
+            <button
+              type="button"
+              onClick={onStartLiveTracking}
+              className="px-2.5 py-1 rounded-lg font-semibold bg-blue-600 hover:bg-blue-700 text-white transition"
+            >
+              {gpsLoading ? "📡 Locating..." : "📍 Start Live Tracking"}
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={onStopLiveTracking}
+              className="px-2.5 py-1 rounded-lg font-semibold bg-rose-600 hover:bg-rose-700 text-white transition"
+            >
+              ⏹ Stop Tracking
+            </button>
+          )}
+        </div>
+
+        {(gpsError || userLocation) && (
+          <div className="bg-slate-900/90 backdrop-blur-md text-white px-3 py-2 rounded-xl shadow-lg border border-slate-700 text-[11px] flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              {gpsError ? (
+                <div className="text-rose-300">{gpsError}</div>
+              ) : (
+                <>
+                  <div className="font-bold text-sky-300">
+                    {gpsTracking ? "Live GPS Tracking Active" : "Current Location"}
+                  </div>
+                  <div className="font-mono text-[10px] text-slate-200 truncate">
+                    {userLocation.lat.toFixed(5)}, {userLocation.lon.toFixed(5)} • ±{Math.round(userLocation.accuracy || 0)}m
+                  </div>
+                  <div className="text-[10px] text-slate-400">
+                    Updated: {new Date(userLocation.timestamp || Date.now()).toLocaleTimeString()}
+                  </div>
+                </>
+              )}
+            </div>
+            {gpsError && onClearGpsError && (
+              <button type="button" onClick={onClearGpsError} className="text-slate-400 hover:text-white font-bold px-1">✕</button>
+            )}
           </div>
         )}
       </div>

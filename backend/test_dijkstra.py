@@ -38,6 +38,7 @@ def test_routes():
                 mode_icon = {
                     "metro": "[METRO]",
                     "water_metro": "[FERRY]",
+                    "city_boat": "[BOAT] ",
                     "bus": "[BUS]  ",
                     "walk": "[WALK] "
                 }.get(leg["mode"], "[TRIP] ")

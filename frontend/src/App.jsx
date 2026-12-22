@@ -2,7 +2,8 @@ import React, { useState, useEffect } from "react";
 import MapVisualizer from "./components/MapVisualizer";
 import JourneyPlanner from "./components/JourneyPlanner";
 import AIChatModal from "./components/AIChatModal";
-import { fetchNetworkGraph, planRoute } from "./services/api";
+import useGeolocation from "./hooks/useGeolocation";
+import { fetchNetworkGraph, planRoute, reverseGeocode } from "./services/api";
 
 export default function App() {
   const [networkData, setNetworkData] = useState({ stops: [], edges: [], routes: [] });
@@ -13,6 +14,31 @@ export default function App() {
   const [activeRoute, setActiveRoute] = useState(null);
   const [loading, setLoading] = useState(false);
   const [activeTab, setActiveTab] = useState("plan");
+  const {
+    position: userLocation,
+    isLoading: gpsLoading,
+    isTracking: gpsTracking,
+    error: gpsError,
+    clearError: clearGpsError,
+    getCurrentLocation,
+    startTracking,
+    stopTracking
+  } = useGeolocation();
+
+  const handleUseMyCurrentLocation = async () => {
+    try {
+      const pos = await getCurrentLocation();
+      const placeName = await reverseGeocode(pos.lat, pos.lon);
+      handleSelectPoint("origin", {
+        id: `POINT_${pos.lat.toFixed(4)}_${pos.lon.toFixed(4)}`,
+        name: placeName || "My Current Location",
+        lat: pos.lat,
+        lon: pos.lon
+      });
+    } catch (err) {
+      // Friendly error message is already exposed via gpsError state
+    }
+  };
 
   useEffect(() => {
     fetchNetworkGraph()
@@ -160,6 +186,11 @@ export default function App() {
                 preference={preference}
                 onPreferenceChange={handlePreferenceChange}
                 onSelectOption={handleSelectOption}
+                userLocation={userLocation}
+                gpsLoading={gpsLoading}
+                gpsError={gpsError}
+                onClearGpsError={clearGpsError}
+                onUseMyCurrentLocation={handleUseMyCurrentLocation}
               />
             )}
 
@@ -251,6 +282,13 @@ export default function App() {
             pickingMode={pickingMode}
             onSelectPoint={handleSelectPoint}
             onCancelPickingMode={() => setPickingMode(null)}
+            userLocation={userLocation}
+            gpsLoading={gpsLoading}
+            gpsTracking={gpsTracking}
+            gpsError={gpsError}
+            onStartLiveTracking={startTracking}
+            onStopLiveTracking={stopTracking}
+            onClearGpsError={clearGpsError}
           />
           <AIChatModal onSelectTrip={handleSelectTripFromAI} />
         </main>

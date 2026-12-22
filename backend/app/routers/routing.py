@@ -17,6 +17,7 @@ class PlanRequest(BaseModel):
     dest_lon: Optional[float] = None
     dest_name: Optional[str] = None
     preference: Optional[str] = "fastest" # 'fastest', 'cheapest', 'least_transfers'
+    departure_time: Optional[str] = None # 'HH:MM' 24h local time
 
 @router.post("/plan")
 def plan_journey(req: PlanRequest, db: Session = Depends(get_db)):
@@ -29,7 +30,9 @@ def plan_journey(req: PlanRequest, db: Session = Depends(get_db)):
         origin_name=req.origin_name,
         dest_lat=req.dest_lat,
         dest_lon=req.dest_lon,
-        dest_name=req.dest_name
+        dest_name=req.dest_name,
+        preference=req.preference or "fastest",
+        departure_time=req.departure_time
     )
 
     if not options:

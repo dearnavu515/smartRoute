@@ -1,0 +1,296 @@
+================================================================================
+SMARTROUTE: COMPLETE FILE-BY-FILE EXPLANATION (FOR TEACHER / VIVA PRESENTATION)
+================================================================================
+Project Title : smartRoute - AI-Enabled Multimodal Mobility-as-a-Service (MaaS)
+Target Network: Greater Kochi (Kochi Metro + Kochi Water Metro + Feeder Buses)
+Tech Stack    : Python, FastAPI, SQLAlchemy, SQLite (PostGIS-ready), Leaflet.js,
+                React (PWA), Google Gemini API (with local fallback)
+
+--------------------------------------------------------------------------------
+1. HOW THE WHOLE SYSTEM WORKS (BIG PICTURE TO EXPLAIN TO YOUR TEACHER)
+--------------------------------------------------------------------------------
+1. Input Datasets (in the main folder):
+   - "kochi metro-20250918T165935Z-1-001.zip" : Official Kochi Metro (KMRL) GTFS
+     feed containing Metro stations, stop sequences, and timetables.
+   - "FINIAL EXCEL COMPLETE 2nd version.xlsx"  : Kochi Water Metro (KWML) Excel
+     sheet containing Water Metro jetty coordinates and routes.
+   - "KAKKANAD INFO PARK.xlsx", "KALAMASSERY.xlsx", "MG & KDV.xlsx":
+     Feeder bus stop and route datasets (covering Rajagiri/RSET, CUSAT,
+     Infopark, Kalamassery, Kakkanad, MG Road, High Court, and Kadavanthra).
+
+2. Data Ingestion -> Database:
+   - Python reads these datasets and builds a unified transit graph inside the
+     SQLite database (backend/smartroute.db).
+   - Every station/jetty/bus stop becomes a NODE (Stop table).
+   - Every metro segment, ferry segment, bus segment, and walking transfer
+     (<= 500m between different transport modes) becomes a directed EDGE (Edge table).
+
+3. Backend & Routing Engine (FastAPI + Dijkstra):
+   - When a user picks an Origin and Destination, FastAPI runs Multimodal
+     Dijkstra's Algorithm (in dijkstra.py) over the graph stored in smartroute.db.
+   - It computes up to 4 route options (Fastest, Cheapest, Greenest Eco, and
+     Minimum Transfers), plus total time, distance, fare, Kochi1 card fare, and
+     estimated CO2 saved.
+
+4. Frontend & AI Assistant:
+   - The browser loads a Leaflet.js interactive map (frontend/index.html) served
+     directly by FastAPI at http://127.0.0.1:8000/, plus a modular React PWA
+     setup in frontend/src/.
+   - An AI chat widget calls /api/ai/chat to extract stop names from natural
+     language questions (or call Gemini API when GEMINI_API_KEY is set) and
+     suggest a multimodal route.
+
+
+--------------------------------------------------------------------------------
+2. DATABASES & SQL FILES (WHAT THEY STORE AND WHY THEY EXIST)
+--------------------------------------------------------------------------------
+
+[1] backend/smartroute.db  (SQLite Database File)
+    - What it is:
+      The local relational database generated automatically by our ingestion
+      script (data_ingestion.py). It stores the complete Greater Kochi transit
+      graph so the routing engine can query stops, routes, and edges quickly
+      without re-reading Excel/ZIP files on every request.
+    - Tables inside smartroute.db (defined in backend/app/db/models.py):
+      a) stops
+         - Columns: id, name, lat, lon, mode ('metro', 'water_metro', 'bus'),
+           agency ('KMRL', 'KWML', 'FeederBus'), zone_id.
+         - Purpose: Stores all transit nodes with their GPS coordinates.
+      b) routes
+         - Columns: id, short_name, long_name, mode, agency, color.
+         - Purpose: Stores transit line metadata (e.g., KMRL_L1 Metro Line 1,
+           Water Metro routes WM_R1..WM_R4, Feeder Bus routes BUS_R1..BUS_R4)
+           and line colors for map display.
+      c) edges
+         - Columns: id, route_id, from_stop_id, to_stop_id, mode ('metro',
+           'water_metro', 'bus', 'walk'), distance_km, duration_min, fare,
+           geometry (JSON array of [lat, lon] points).
+         - Purpose: Represents directed connections between two stops used by
+           Dijkstra's algorithm. Includes bidirectional transit links and
+           automatic walking transfer links (<= 500m across different modes).
+      d) fare_rules
+         - Columns: id, mode, origin_id, destination_id, fare.
+         - Purpose: Schema table reserved for origin-to-destination fare lookup
+           rules (currently edge-level fares are stored directly on each edge:
+           Rs. 10/metro segment, Rs. 20/water metro segment, Rs. 15/bus segment,
+           Rs. 0/walk).
+
+[2] backend/init_postgis.sql  (PostgreSQL + PostGIS Spatial Schema Script)
+    - What it is:
+      A production SQL migration script for PostgreSQL with the PostGIS spatial
+      extension.
+    - Why it exists:
+      Our architecture plan specifies PostgreSQL + PostGIS for production GIS
+      scaling. While our 30% prototype runs zero-setup on SQLite (smartroute.db),
+      this SQL script enables PostGIS (CREATE EXTENSION postgis), adds true
+      spatial columns (GEOMETRY(Point, 4326) on stops and GEOMETRY(LineString, 4326)
+      on edges), creates GIST spatial indexes for fast geographic queries, and
+      defines a PostgreSQL trigger (trg_update_stop_geom) that automatically builds
+      each stop's Point geometry from its lat/lon values.
+    - Note: backend/app/db/database.py already supports switching to PostgreSQL
+      by setting the DATABASE_URL environment variable.
+
+
+--------------------------------------------------------------------------------
+3. PYTHON (.py) FILES EXPLAINED ONE BY ONE
+--------------------------------------------------------------------------------
+
+--- A. Database Setup & ORM Layer (backend/app/db/) ---
+
+[1] backend/app/db/__init__.py
+    - Marks backend/app/db as a Python package so modules can import from app.db.
+
+[2] backend/app/db/database.py
+    - Purpose: Configures the SQLAlchemy database connection and session factory.
+    - Key symbols:
+      * DATABASE_URL: Reads the DATABASE_URL environment variable, or defaults
+        to sqlite:///backend/smartroute.db.
+      * engine, SessionLocal, Base: Core SQLAlchemy objects used to create
+        tables and talk to the database.
+      * get_db(): FastAPI dependency function that opens a database session for
+        each API request and closes it safely afterward.
+
+[3] backend/app/db/models.py
+    - Purpose: Defines the database tables as Python classes (SQLAlchemy ORM).
+    - Classes:
+      * Stop       -> maps to "stops" table (with to_dict() JSON helper).
+      * Route      -> maps to "routes" table (with to_dict() JSON helper).
+      * Edge       -> maps to "edges" table (with to_dict() JSON helper).
+      * FareRule   -> maps to "fare_rules" table.
+
+
+--- B. Core Business Logic & Algorithms (backend/app/services/) ---
+
+[4] backend/app/services/__init__.py
+    - Marks backend/app/services as a Python package.
+
+[5] backend/app/services/data_ingestion.py
+    - Purpose: The ETL (Extract, Transform, Load) pipeline that reads the raw
+      transit files and builds the multimodal graph in smartroute.db.
+    - Key functions:
+      * haversine_km(lat1, lon1, lat2, lon2): Computes real-world straight-line
+        distance in kilometers between two GPS points.
+      * read_xlsx_sheet(xlsx_path, sheet_idx): Reads rows from Excel (.xlsx)
+        files using Python's built-in zipfile and xml.etree.ElementTree (no
+        heavy dependencies required).
+      * ingest_all(db): Drops & recreates the tables, then runs 4 steps:
+        - Step 1 (Kochi Metro): Reads stops.txt and stop_times.txt from the KMRL
+          GTFS zip, inserts Metro stations and Line 1 bidirectional edges
+          (estimated at ~36 km/h + 0.5 min dwell time, Rs. 10/segment).
+        - Step 2 (Water Metro): Reads stops from sheet 2 of
+          "FINIAL EXCEL COMPLETE 2nd version.xlsx" (with fallback coordinates for
+          S6 Eroor, S10 Bolgatty, S11 Mulavukadu North) and creates 4 ferry
+          routes (WM_R1..WM_R4) at ~15 km/h boat speed, Rs. 20/segment.
+        - Step 3 (Feeder Buses): Inserts 22 feeder bus stops (including Rajagiri/
+          RSET, CUSAT, Infopark Phase 1 & 2, Kalamassery, Kakkanad, MG Road,
+          High Court, Kadavanthra) and 4 bus routes (BUS_R1..BUS_R4) at ~20 km/h,
+          Rs. 15/segment.
+        - Step 4 (Multimodal Transfers): Compares stops of DIFFERENT modes and,
+          if Haversine distance <= 0.50 km (500 meters), creates bidirectional
+          "walk" edges (walking speed ~4.5 km/h + 1.5 min transfer overhead,
+          Rs. 0).
+
+[6] backend/app/services/dijkstra.py
+    - Purpose: The heart of the project — the Multimodal Dijkstra Routing Engine.
+    - Key functions & classes:
+      * haversine_km(lat1, lon1, lat2, lon2): Calculates geographic distance.
+      * MultimodalRouter(db): Loads all stops, routes, and edges from the DB
+        and builds an adjacency list graph (_build_graph()).
+      * find_shortest_path(origin_id, destination_id, preference):
+        Runs Dijkstra's shortest-path algorithm using Python's heapq min-heap
+        priority queue. Supports 4 optimization modes:
+        - "fastest": minimizes travel duration + mode-switch penalty (+2.5 min).
+        - "cheapest": minimizes fare + (0.1 * duration).
+        - "greenest": minimizes duration + eco-penalty weighted by distance
+          (walk=0.0, water_metro=0.5, metro=1.0, bus=3.0).
+        - "least_transfers": minimizes duration with a higher mode-switch
+          penalty (+4.0 min).
+      * find_all_routes(origin_id, destination_id): Runs all 4 preferences and
+        returns deduplicated route options for the user to compare.
+      * find_nearest_stop(lat, lon): Finds the closest transit station to an
+        arbitrary map click coordinate.
+      * find_all_routes_for_points(...): Supports both station-to-station routing
+        and arbitrary map-click coordinates (prepending/appending walking legs via
+        _attach_custom_endpoints(), plus a "Direct Walk" option if <= 1.5 km).
+      * _format_itinerary(...): Groups consecutive edges on the same route into
+        clean human-readable steps (e.g., "Take Kochi Metro (Metro Line 1)
+        from X to Y (5 stops)"), counts transfers, calculates Kochi1 Smart Card
+        20% discounted fare (total_fare * 0.8), and estimates CO2 saved
+        (distance_km * 0.12 kg).
+
+
+--- C. REST API Endpoints (backend/app/routers/) ---
+
+[7] backend/app/routers/__init__.py
+    - Marks backend/app/routers as a Python package.
+
+[8] backend/app/routers/transit.py
+    - Purpose: Exposes transit data endpoints (prefix: /api/transit).
+    - Endpoints:
+      * GET /api/transit/stops         : Returns all stops (optional ?mode= filter).
+      * GET /api/transit/routes        : Returns all transit routes & colors.
+      * GET /api/transit/network-graph : Returns all stops, routes, and edges
+        (with parsed coordinate geometry) so the frontend map can draw the
+        entire Greater Kochi network.
+
+[9] backend/app/routers/routing.py
+    - Purpose: Exposes the journey planning API (prefix: /api/routing).
+    - Key classes & endpoints:
+      * PlanRequest (Pydantic model): Accepts origin/destination station IDs OR
+        custom lat/lon coordinates and preference.
+      * POST /api/routing/plan: Calls MultimodalRouter.find_all_routes_for_points()
+        and returns the top recommended route along with all alternative
+        route options in "options".
+
+[10] backend/app/routers/ai_assistant.py
+     - Purpose: Exposes the AI Travel Assistant endpoint (prefix: /api/ai).
+     - Endpoint:
+       * POST /api/ai/chat: Takes a user message (e.g. "How to go from Rajagiri
+         to Fort Kochi?").
+         - If GEMINI_API_KEY environment variable is set, it calls Google's
+           Gemini model ("gemini-2.5-flash" via google-genai SDK) to generate
+           concise transit advice.
+         - Otherwise (local fallback), it scans the message for known stop names
+           from the database, runs MultimodalRouter.find_shortest_path() between
+           the first two detected stops, and returns a formatted summary plus
+           suggested_origin, suggested_destination, and itinerary_preview so the
+           UI can highlight the route on the map automatically.
+
+
+--- D. Entry Point, Runner & Test Scripts (backend/) ---
+
+[11] backend/main.py
+     - Purpose: Main FastAPI application server entry point.
+     - What it does:
+       * Adds backend/ to sys.path so app.* imports resolve.
+       * Creates the FastAPI app and enables CORS (CORSMiddleware) for frontend
+         requests.
+       * Registers the 3 routers (transit, routing, ai_assistant).
+       * Mounts the frontend/ folder at /static and serves frontend/index.html
+         at the root URL "/".
+       * Starts Uvicorn on 127.0.0.1:8000 when run directly.
+
+[12] backend/run_ingestion.py
+     - Purpose: Standalone helper script to rebuild/populate smartroute.db by
+       calling ingest_all() from app.services.data_ingestion.
+
+[13] backend/test_dijkstra.py
+     - Purpose: Command-line test script to verify the Dijkstra routing engine
+       on 4 sample Kochi journeys:
+       1. Rajagiri College -> Fort Kochi Water Metro
+       2. Aluva Metro -> Infopark Phase 1
+       3. Vyttila Water Metro -> MG Road Metro
+       4. CUSAT Campus -> Kadavanthra Junction
+
+[14] backend/test_api.py
+     - Purpose: Automated API integration test using Starlette's TestClient.
+       Verifies GET / (HTML map page), GET /api/transit/stops,
+       POST /api/routing/plan, and POST /api/ai/chat without starting a
+       separate server process.
+
+
+--------------------------------------------------------------------------------
+4. FRONTEND & CONFIGURATION FILES (BRIEF SUMMARY)
+--------------------------------------------------------------------------------
+- backend/requirements.txt : Lists required Python packages (fastapi, uvicorn,
+  sqlalchemy, pydantic, openpyxl, requests, python-dotenv, google-genai).
+- frontend/index.html      : Complete single-page web UI using Tailwind CSS and
+  Leaflet.js (served at http://127.0.0.1:8000/) with Origin/Destination picking,
+  route options, map visualization, and AI chat widget.
+- frontend/public/manifest.json & frontend/public/sw.js : Progressive Web App
+  (PWA) manifest and service worker for installability and offline static caching.
+- frontend/package.json & frontend/src/ : Modular React version of the frontend:
+  * src/App.jsx                      (main layout & state management)
+  * src/services/api.js              (backend API + Nominatim geocoding calls)
+  * src/components/MapVisualizer.jsx (Leaflet map, Google/OSM tile switcher, pins)
+  * src/components/JourneyPlanner.jsx (input form, presets, itinerary cards)
+  * src/components/AIChatModal.jsx   (floating AI assistant chat box)
+
+
+--------------------------------------------------------------------------------
+5. IMPORTANT: HOW TO RUN IT WITHOUT ERRORS
+--------------------------------------------------------------------------------
+If you run "python backend/main.py" from the outer "smartroute" folder, Uvicorn's
+auto-reloader spawns a child process that looks for "main:app" in the current
+working directory ("smartroute/") instead of "backend/", which can fail to run.
+
+Instead, ALWAYS change into the "backend" folder first:
+
+  Step 1: Open terminal in smartroute/ and enter backend:
+          cd backend
+
+  Step 2: (Optional, if DB needs rebuilding) Run ingestion:
+          python run_ingestion.py
+
+  Step 3: Start the backend server:
+          python main.py
+          (OR: uvicorn main:app --reload)
+
+  Step 4: Open your browser to:
+          http://127.0.0.1:8000        (Interactive Map Dashboard)
+          http://127.0.0.1:8000/docs   (FastAPI Swagger API Tester)
+
+  To run the verification scripts from the "smartroute" root folder:
+          python backend/test_dijkstra.py
+          python backend/test_api.py
+================================================================================

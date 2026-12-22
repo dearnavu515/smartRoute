@@ -6,7 +6,7 @@ import zipfile
 import xml.etree.ElementTree as ET
 from sqlalchemy.orm import Session
 from ..db.database import SessionLocal, engine, Base
-from ..db.models import Stop, Route, Edge, FareRule
+from ..db.models import Stop, Route, Edge, FareRule, Schedule
 
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
@@ -17,6 +17,32 @@ def haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
     dlon = math.radians(lon2 - lon1)
     a = math.sin(dlat / 2)**2 + math.cos(math.radians(lat1)) * math.cos(math.radians(lat2)) * math.sin(dlon / 2)**2
     return R * 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a))
+
+
+def parse_time_to_min(val: str, min_excel_frac: float = 0.20):
+    """Parses HH:MM(:SS) strings or Excel day-fraction floats into minutes from midnight."""
+    if val is None:
+        return None
+    s = str(val).strip()
+    if not s or s == "-":
+        return None
+    if ":" in s:
+        parts = s.split(":")
+        if len(parts) >= 2:
+            try:
+                h, m = int(parts[0]), int(parts[1])
+                if 0 <= h < 28 and 0 <= m < 60:
+                    return (h % 24) * 60 + m
+            except ValueError:
+                return None
+        return None
+    try:
+        frac = float(s)
+        if min_excel_frac <= frac <= 1.0:
+            return int(round(frac * 1440)) % 1440
+    except ValueError:
+        pass
+    return None
 
 def read_xlsx_sheet(xlsx_path: str, sheet_idx: int = 1):
     """Simple XML-based XLSX reader (reads rows without needing heavy external dependencies)."""
@@ -110,9 +136,42 @@ def ingest_all(db: Session):
                 dur = round((dist / 36.0) * 60 + 0.5, 1) # Speed ~36km/h + dwell time
                 geom = json.dumps([[s1.lat, s1.lon], [s2.lat, s2.lon]])
 
-                # Forward & Backward Edges
-                db.add(Edge(route_id="KMRL_L1", from_stop_id=s1.id, to_stop_id=s2.id, mode="metro", distance_km=round(dist, 2), duration_min=max(dur, 1.5), fare=10.0, geometry=geom))
-                db.add(Edge(route_id="KMRL_L1", from_stop_id=s2.id, to_stop_id=s1.id, mode="metro", distance_km=round(dist, 2), duration_min=max(dur, 1.5), fare=10.0, geometry=geom))
+                # Forward & Backward Edges (heuristic per-hop fare; exact ticket fare uses FareRule table)
+                db.add(Edge(route_id="KMRL_L1", from_stop_id=s1.id, to_stop_id=s2.id, mode="metro", distance_km=round(dist, 2), duration_min=max(dur, 1.5), fare=5.0, geometry=geom))
+                db.add(Edge(route_id="KMRL_L1", from_stop_id=s2.id, to_stop_id=s1.id, mode="metro", distance_km=round(dist, 2), duration_min=max(dur, 1.5), fare=5.0, geometry=geom))
+
+        # Ingest official KMRL fare_attributes.txt & fare_rules.txt
+        with zipfile.ZipFile(metro_zip, 'r') as z:
+            fa_files = [f for f in z.namelist() if f.endswith('fare_attributes.txt')]
+            fr_files = [f for f in z.namelist() if f.endswith('fare_rules.txt')]
+            if fa_files and fr_files:
+                fa_reader = csv.DictReader(z.read(fa_files[0]).decode('utf-8', errors='replace').splitlines())
+                kmrl_prices = {r['fare_id'].strip(): float(r['price']) for r in fa_reader if r.get('fare_id') and r.get('price')}
+                fr_reader = csv.DictReader(z.read(fr_files[0]).decode('utf-8', errors='replace').splitlines())
+                kmrl_fare_cnt = 0
+                for r in fr_reader:
+                    fid = (r.get('fare_id') or '').strip()
+                    oid = (r.get('origin_id') or '').strip()
+                    did = (r.get('destination_id') or '').strip()
+                    if fid in kmrl_prices and oid and did:
+                        db.add(FareRule(mode="metro", origin_id=f"KMRL_{oid}", destination_id=f"KMRL_{did}", fare=kmrl_prices[fid]))
+                        kmrl_fare_cnt += 1
+                print(f"Successfully ingested {kmrl_fare_cnt} KMRL Metro Fare Rules.")
+
+            # Ingest KMRL Metro departure schedule from stop_times.txt
+            st_sched_reader = csv.DictReader(z.read(st_file).decode('utf-8', errors='replace').splitlines())
+            kmrl_sched_seen = set()
+            kmrl_sched_objs = []
+            for row in st_sched_reader:
+                raw_sid = (row.get('stop_id') or '').strip()
+                dep_m = parse_time_to_min(row.get('departure_time') or row.get('arrival_time') or '')
+                if raw_sid in metro_stops_map and dep_m is not None:
+                    key = ("KMRL_L1", f"KMRL_{raw_sid}", dep_m)
+                    if key not in kmrl_sched_seen:
+                        kmrl_sched_seen.add(key)
+                        kmrl_sched_objs.append(Schedule(route_id="KMRL_L1", stop_id=f"KMRL_{raw_sid}", mode="metro", departure_min=dep_m))
+            db.bulk_save_objects(kmrl_sched_objs)
+            print(f"Successfully ingested {len(kmrl_sched_objs)} KMRL Metro Departure Times.")
         print(f"Successfully ingested {len(metro_stops_map)} Metro Stations.")
 
     # =========================================================================
@@ -148,7 +207,8 @@ def ingest_all(db: Session):
             ("WM_R1", "VYT-KKD", "Vyttila to Kakkanad", ["S1", "S6", "S2"]),
             ("WM_R2", "HCT-VYP-FKI", "High Court to Fort Kochi via Vypin", ["S7", "S5", "S8"]),
             ("WM_R3", "HCT-MAT-WLI", "High Court to Mattancherry & Willingdon", ["S7", "S13", "S9"]),
-            ("WM_R4", "CRL-ELR-SCR-HCT", "Cheranalloor to High Court", ["S4", "S3", "S12", "S10", "S7"])
+            ("WM_R4", "CRL-ELR-SCR-HCT", "Cheranalloor to High Court", ["S4", "S3", "S12", "S11", "S10", "S7"]),
+            ("WM_R5", "SCR-ELR-CRL", "South Chittoor to Cheranalloor via Eloor", ["S12", "S3", "S4"])
         ]
 
         for rid, sname, lname, seq in wm_routes_data:
@@ -163,10 +223,48 @@ def ingest_all(db: Session):
 
                     db.add(Edge(route_id=rid, from_stop_id=s1.id, to_stop_id=s2.id, mode="water_metro", distance_km=round(dist, 2), duration_min=max(dur, 4.0), fare=20.0, geometry=geom))
                     db.add(Edge(route_id=rid, from_stop_id=s2.id, to_stop_id=s1.id, mode="water_metro", distance_km=round(dist, 2), duration_min=max(dur, 4.0), fare=20.0, geometry=geom))
-        print(f"Successfully ingested {len(wm_stops_map)} Water Metro Jetties.")
+
+        # Ingest Water Metro Fare Attributes & Fare Rules (Sheets 7 & 8)
+        fare_attr_rows = read_xlsx_sheet(wm_path, sheet_idx=7)
+        fare_rule_rows = read_xlsx_sheet(wm_path, sheet_idx=8)
+        fare_price_map = {}
+        for r in fare_attr_rows[1:]:
+            if len(r) >= 2 and r[0] and r[1]:
+                try:
+                    fare_price_map[r[0].strip()] = float(r[1])
+                except ValueError:
+                    pass
+        seen_wm_fares = set()
+        for r in fare_rule_rows[1:]:
+            if len(r) >= 3 and r[0] and r[1] and r[2]:
+                oid, did, fid = f"WM_{r[0].strip()}", f"WM_{r[1].strip()}", r[2].strip()
+                if fid in fare_price_map and (oid, did) not in seen_wm_fares:
+                    seen_wm_fares.add((oid, did))
+                    db.add(FareRule(mode="water_metro", origin_id=oid, destination_id=did, fare=fare_price_map[fid]))
+        print(f"Successfully ingested {len(wm_stops_map)} Water Metro Jetties and {len(wm_routes_data)} Routes.")
+
+        # Ingest Water Metro departure schedule (Sheets 5 Trips & 6 Stops_times)
+        wm_trip_route = {}
+        for r in read_xlsx_sheet(wm_path, sheet_idx=5)[1:]:
+            if len(r) >= 3 and r[0] and r[2]:
+                wm_trip_route[r[2].strip()] = f"WM_{r[0].strip()}"
+        wm_sched_seen = set()
+        wm_sched_objs = []
+        for r in read_xlsx_sheet(wm_path, sheet_idx=6)[1:]:
+            if len(r) >= 4 and r[0] and r[1]:
+                rid = wm_trip_route.get(r[0].strip())
+                sid = r[1].strip()
+                dep_m = parse_time_to_min(r[3] or r[2])
+                if rid and sid in wm_stops_map and dep_m is not None:
+                    key = (rid, f"WM_{sid}", dep_m)
+                    if key not in wm_sched_seen:
+                        wm_sched_seen.add(key)
+                        wm_sched_objs.append(Schedule(route_id=rid, stop_id=f"WM_{sid}", mode="water_metro", departure_min=dep_m))
+        db.bulk_save_objects(wm_sched_objs)
+        print(f"Successfully ingested {len(wm_sched_objs)} Water Metro Departure Times.")
 
     # =========================================================================
-    # STEP 3: INGEST FEEDER BUSES (Connecting Campuses, Infopark, Metro)
+    # STEP 3: INGEST FEEDER BUSES (Kakkanad, Kalamassery, MG & Kadavanthra Excel)
     # =========================================================================
     feeder_stops_def = [
         ("BUS_MUTTOM", "Muttom Bus Stop", 10.0725, 76.3331),
@@ -177,20 +275,34 @@ def ingest_all(db: Session):
         ("BUS_BMC", "Bharat Mata College", 10.0261, 76.3435),
         ("BUS_CIVIL_STN", "Kakkanad Civil Station", 10.0159, 76.3419),
         ("BUS_KKD_WM", "Kakkanad Water Metro Feeder Stop", 9.9930, 76.3520),
+        ("BUS_SHERATTON", "Four Points Sheraton Kakkanad", 10.0085, 76.3565),
         ("BUS_INFOPARK_P1", "Infopark Phase 1 (Rajagiri Valley)", 10.0104, 76.3606),
         ("BUS_INFOPARK_P2", "Infopark Phase 2", 10.0028, 76.3689),
         ("BUS_RAJAGIRI", "Rajagiri College of Social Sciences / RSET", 10.0541, 76.3542),
         ("BUS_CUSAT", "CUSAT University Campus", 10.0441, 76.3275),
         ("BUS_MED_COLL", "Govt. Medical College Kalamassery", 10.0594, 76.3533),
         ("BUS_GOVT_ITI", "Govt. ITI Kalamassery", 10.0538, 76.3482),
+        ("BUS_THORAPPU", "Manalimukku / Thorappu Feeder Stop", 10.0639, 76.3623),
+        ("BUS_STARTUP", "Kerala Startup Mission Kalamassery", 10.0560, 76.3548),
         ("BUS_MG_METRO", "MG Road Feeder Bus Stop", 9.9835, 76.2824),
         ("BUS_HIGH_COURT", "High Court Feeder Stop", 9.9845, 76.2735),
         ("BUS_MENAKA", "Menaka Junction", 9.9782, 76.2778),
         ("BUS_EKM_JETTY", "Ernakulam Boat Jetty", 9.9712, 76.2798),
         ("BUS_SOUTH_MS", "Ernakulam South Bus Stop", 9.9675, 76.2892),
+        ("BUS_MAHARAJAS", "Maharajas Metro Feeder Stop", 9.9731, 76.2846),
         ("BUS_KADAVANTHRA", "Kadavanthra Junction", 9.9682, 76.2995),
         ("BUS_SHIPYARD", "Cochin Shipyard", 9.9575, 76.2934),
-        ("BUS_EDAP_JN", "Edappally Toll Bus Stop", 10.0245, 76.3090)
+        ("BUS_NAVAL_BASE", "Naval Base Feeder Stop", 9.9439, 76.2833),
+        ("BUS_EDAP_JN", "Edappally Toll Bus Stop", 10.0245, 76.3090),
+        ("BUS_OBERON", "Oberon Mall Feeder Stop", 10.0142, 76.3114),
+        ("BUS_PIPELINE", "Pipeline Junction Feeder Stop", 10.0049, 76.3118),
+        ("BUS_CHALIKKAVATTOM", "Chalikkavattom Feeder Stop", 9.9792, 76.3174),
+        ("BUS_WELCARE", "Welcare Hospital Vyttila", 9.9690, 76.3183),
+        ("BUS_JANATHA", "Janatha Junction Kadavanthra", 9.9695, 76.3100),
+        ("BUS_ELAMKULAM", "Elamkulam Metro Feeder Stop", 9.9670, 76.3082),
+        ("BUS_MANORAMA", "Manorama Junction", 9.9656, 76.2947),
+        ("BUS_OLD_PASSPORT", "Old Passport Office Panampilly", 9.9635, 76.2974),
+        ("BUS_KOITHARA", "Koithara Park Panampilly", 9.9612, 76.3018),
     ]
 
     feeder_stops_map = {}
@@ -200,10 +312,11 @@ def ingest_all(db: Session):
         feeder_stops_map[sid] = s
 
     feeder_routes = [
-        ("BUS_R1", "KLM-INFO", "Kalamassery to Infopark Express", ["BUS_MUTTOM", "BUS_KLMS_MS", "BUS_HMT", "BUS_TOSHIBA", "BUS_VALLATHOL", "BUS_BMC", "BUS_CIVIL_STN", "BUS_KKD_WM", "BUS_INFOPARK_P1", "BUS_INFOPARK_P2"], "#EA580C"),
-        ("BUS_R2", "KLM-RSET-CUSAT", "Kalamassery - Rajagiri - CUSAT Campus Feeder", ["BUS_KLMS_MS", "BUS_CUSAT", "BUS_HMT", "BUS_GOVT_ITI", "BUS_RAJAGIRI", "BUS_MED_COLL", "BUS_CIVIL_STN"], "#F59E0B"),
-        ("BUS_R3", "MGRD-HC-KDV", "MG Road - High Court - Kadavanthra Circular", ["BUS_MG_METRO", "BUS_HIGH_COURT", "BUS_MENAKA", "BUS_EKM_JETTY", "BUS_SOUTH_MS", "BUS_KADAVANTHRA", "BUS_SHIPYARD", "BUS_MG_METRO"], "#10B981"),
-        ("BUS_R4", "KKD-EXPRESS", "Rajagiri Kakkanad - Infopark Shuttle", ["BUS_RAJAGIRI", "BUS_CIVIL_STN", "BUS_INFOPARK_P1"], "#8B5CF6")
+        ("BUS_R1", "KLM-INFO", "Kalamassery to Infopark Express", ["BUS_MUTTOM", "BUS_KLMS_MS", "BUS_HMT", "BUS_TOSHIBA", "BUS_VALLATHOL", "BUS_BMC", "BUS_CIVIL_STN", "BUS_KKD_WM", "BUS_SHERATTON", "BUS_INFOPARK_P1", "BUS_INFOPARK_P2"], "#EA580C"),
+        ("BUS_R2", "KLM-RSET-CUSAT", "Kalamassery - Rajagiri - CUSAT Campus Feeder", ["BUS_KLMS_MS", "BUS_CUSAT", "BUS_HMT", "BUS_GOVT_ITI", "BUS_RAJAGIRI", "BUS_STARTUP", "BUS_MED_COLL", "BUS_THORAPPU", "BUS_CIVIL_STN"], "#F59E0B"),
+        ("BUS_R3", "MGRD-HC-KDV", "MG Road - High Court - Naval Base Circular", ["BUS_MG_METRO", "BUS_HIGH_COURT", "BUS_MENAKA", "BUS_EKM_JETTY", "BUS_SOUTH_MS", "BUS_MAHARAJAS", "BUS_KADAVANTHRA", "BUS_SHIPYARD", "BUS_NAVAL_BASE", "BUS_MG_METRO"], "#10B981"),
+        ("BUS_R4", "KKD-EXPRESS", "Rajagiri Kakkanad - Infopark Shuttle", ["BUS_RAJAGIRI", "BUS_CIVIL_STN", "BUS_INFOPARK_P1"], "#8B5CF6"),
+        ("BUS_R5", "KDV-CIRCLE", "Kadavanthra 12HR Circle (Edappally - Vyttila - Panampilly)", ["BUS_EDAP_JN", "BUS_OBERON", "BUS_PIPELINE", "BUS_CHALIKKAVATTOM", "BUS_WELCARE", "BUS_JANATHA", "BUS_ELAMKULAM", "BUS_KADAVANTHRA", "BUS_MANORAMA", "BUS_OLD_PASSPORT", "BUS_KOITHARA", "BUS_KADAVANTHRA"], "#EC4899"),
     ]
 
     for rid, sname, lname, seq, color in feeder_routes:
@@ -215,29 +328,159 @@ def ingest_all(db: Session):
             dur = round((dist / 20.0) * 60 + 1.0, 1) # Bus speed ~20km/h
             geom = json.dumps([[s1.lat, s1.lon], [s2.lat, s2.lon]])
 
-            db.add(Edge(route_id=rid, from_stop_id=s1.id, to_stop_id=s2.id, mode="bus", distance_km=round(dist, 2), duration_min=max(dur, 2.0), fare=15.0, geometry=geom))
-            db.add(Edge(route_id=rid, from_stop_id=s2.id, to_stop_id=s1.id, mode="bus", distance_km=round(dist, 2), duration_min=max(dur, 2.0), fare=15.0, geometry=geom))
-    print(f"Successfully ingested {len(feeder_stops_def)} Feeder Bus Stops.")
+            db.add(Edge(route_id=rid, from_stop_id=s1.id, to_stop_id=s2.id, mode="bus", distance_km=round(dist, 2), duration_min=max(dur, 2.0), fare=5.0, geometry=geom))
+            db.add(Edge(route_id=rid, from_stop_id=s2.id, to_stop_id=s1.id, mode="bus", distance_km=round(dist, 2), duration_min=max(dur, 2.0), fare=5.0, geometry=geom))
+
+    # Parse Excel fare sheets from Kakkanad & Kalamassery workbooks into canonical BUS_* fare_rules
+    excel_name_to_stop_id = {
+        "kalamassery ms": "BUS_KLMS_MS",
+        "kalamassery_metro_station": "BUS_KLMS_MS",
+        "hmt jn.": "BUS_HMT",
+        "toshiba jn.": "BUS_TOSHIBA",
+        "vallathol jn.": "BUS_VALLATHOL",
+        "bharat mata college": "BUS_BMC",
+        "kakkanad jn.": "BUS_CIVIL_STN",
+        "kakkanad wm": "BUS_KKD_WM",
+        "sheratton": "BUS_SHERATTON",
+        "infopark phase 1": "BUS_INFOPARK_P1",
+        "infopark phase 2": "BUS_INFOPARK_P2",
+        "medical_college": "BUS_MED_COLL",
+        "rajagiri_college": "BUS_RAJAGIRI",
+        "cusat": "BUS_CUSAT",
+        "manalimukku/thorappu": "BUS_THORAPPU",
+    }
+    seen_bus_fares = set()
+
+    def _add_bus_fare(o_id: str, d_id: str, fare_val: float):
+        if (o_id, d_id) not in seen_bus_fares:
+            seen_bus_fares.add((o_id, d_id))
+            db.add(FareRule(mode="bus", origin_id=o_id, destination_id=d_id, fare=fare_val))
+
+    for xlsx_name, sheets in [("KAKKANAD INFO PARK.xlsx", (2, 3)), ("KALAMASSERY.xlsx", (2,))]:
+        fpath = os.path.join(PROJECT_ROOT, xlsx_name)
+        if not os.path.exists(fpath):
+            continue
+        for sidx in sheets:
+            for r in read_xlsx_sheet(fpath, sheet_idx=sidx):
+                raw_o, raw_d, raw_f = None, None, None
+                if len(r) >= 5 and r[0].isdigit() and r[2].isdigit():
+                    raw_o, raw_d, raw_f = r[1].strip(), r[3].strip(), r[4]
+                elif len(r) >= 3 and r[2].isdigit() and "_" in r[0]:
+                    raw_o, raw_d, raw_f = r[0].strip(), r[1].strip(), r[2]
+                if not raw_o or not raw_d or not raw_f:
+                    continue
+                try:
+                    fare_val = float(raw_f)
+                except ValueError:
+                    continue
+
+                o_id = excel_name_to_stop_id.get(raw_o.lower(), raw_o)
+                d_id = excel_name_to_stop_id.get(raw_d.lower(), raw_d)
+                _add_bus_fare(o_id, d_id, fare_val)
+                # Mirror Muttom Feeder stop fares alongside Kalamassery MS
+                if o_id == "BUS_KLMS_MS":
+                    _add_bus_fare("BUS_MUTTOM", d_id, fare_val)
+                if d_id == "BUS_KLMS_MS":
+                    _add_bus_fare(o_id, "BUS_MUTTOM", fare_val)
+
+    print(f"Successfully ingested {len(feeder_stops_def)} Feeder Bus Stops and {len(feeder_routes)} Routes.")
+
+    # Ingest Feeder Bus departure schedules from Excel timetables
+    bus_sched_seen = set()
+    bus_sched_objs = []
+
+    def _add_bus_sched(rid: str, sid: str, raw_val: str):
+        dep_m = parse_time_to_min(raw_val, min_excel_frac=0.22)
+        if dep_m is not None and sid in feeder_stops_map:
+            key = (rid, sid, dep_m)
+            if key not in bus_sched_seen:
+                bus_sched_seen.add(key)
+                bus_sched_objs.append(Schedule(route_id=rid, stop_id=sid, mode="bus", departure_min=dep_m))
+
+    # 1. KAKKANAD INFO PARK.xlsx (BUS_R1 & BUS_R4)
+    kkd_path = os.path.join(PROJECT_ROOT, "KAKKANAD INFO PARK.xlsx")
+    if os.path.exists(kkd_path):
+        col_map = {1: "BUS_MUTTOM", 2: "BUS_KLMS_MS", 5: "BUS_CIVIL_STN", 8: "BUS_KKD_WM", 11: "BUS_INFOPARK_P1", 14: "BUS_INFOPARK_P2", 17: "BUS_INFOPARK_P1"}
+        for r in read_xlsx_sheet(kkd_path, sheet_idx=1)[3:]:
+            for cidx, sid in col_map.items():
+                if len(r) > cidx:
+                    _add_bus_sched("BUS_R1", sid, r[cidx])
+                    if sid in ("BUS_CIVIL_STN", "BUS_INFOPARK_P1"):
+                        _add_bus_sched("BUS_R4", sid, r[cidx])
+
+    # 2. KALAMASSERY.xlsx (BUS_R2)
+    klm_path = os.path.join(PROJECT_ROOT, "KALAMASSERY.xlsx")
+    if os.path.exists(klm_path):
+        col_map = {1: "BUS_MUTTOM", 3: "BUS_KLMS_MS", 5: "BUS_RAJAGIRI", 7: "BUS_CUSAT", 10: "BUS_MED_COLL"}
+        for r in read_xlsx_sheet(klm_path, sheet_idx=1)[3:]:
+            for cidx, sid in col_map.items():
+                if len(r) > cidx:
+                    _add_bus_sched("BUS_R2", sid, r[cidx])
+                    if sid == "BUS_RAJAGIRI":
+                        _add_bus_sched("BUS_R4", sid, r[cidx])
+
+    # 3. MG & KDV.xlsx (BUS_R3 & BUS_R5)
+    mg_path = os.path.join(PROJECT_ROOT, "MG & KDV.xlsx")
+    if os.path.exists(mg_path):
+        col_map_mg = {1: "BUS_MG_METRO", 2: "BUS_HIGH_COURT", 3: "BUS_EKM_JETTY", 4: "BUS_SOUTH_MS", 5: "BUS_SHIPYARD", 6: "BUS_NAVAL_BASE", 7: "BUS_MAHARAJAS"}
+        for r in read_xlsx_sheet(mg_path, sheet_idx=1)[12:]:
+            for cidx, sid in col_map_mg.items():
+                if len(r) > cidx:
+                    _add_bus_sched("BUS_R3", sid, r[cidx])
+        col_map_kdv = {0: "BUS_EDAP_JN", 1: "BUS_CHALIKKAVATTOM", 2: "BUS_KADAVANTHRA", 3: "BUS_OLD_PASSPORT", 4: "BUS_KOITHARA"}
+        for r in read_xlsx_sheet(mg_path, sheet_idx=2)[2:]:
+            for cidx, sid in col_map_kdv.items():
+                if len(r) > cidx:
+                    _add_bus_sched("BUS_R5", sid, r[cidx])
+
+    db.bulk_save_objects(bus_sched_objs)
+    print(f"Successfully ingested {len(bus_sched_objs)} Feeder Bus Departure Times.")
+    db.flush()
 
     # =========================================================================
-    # STEP 4: CREATE MULTIMODAL INTERCHANGE / WALKING TRANSFER EDGES
+    # STEP 4: CREATE MULTIMODAL INTERCHANGE / WALKING TRANSFER EDGES (SPATIAL GRID)
     # =========================================================================
     all_stops = db.query(Stop).all()
     transfers_count = 0
+    transfer_edges = []
 
-    # Auto-connect stops of DIFFERENT modes within 500 meters
-    for i in range(len(all_stops)):
-        for j in range(i + 1, len(all_stops)):
-            s1, s2 = all_stops[i], all_stops[j]
-            if s1.mode != s2.mode:
-                dist = haversine_km(s1.lat, s1.lon, s2.lat, s2.lon)
-                if dist <= 0.50: # <= 500 meters
-                    walk_dur = round(dist * 13.3 + 1.5, 1) # Walk ~4.5 km/h + 1.5min transfer overhead
-                    geom = json.dumps([[s1.lat, s1.lon], [s2.lat, s2.lon]])
-                    db.add(Edge(route_id=None, from_stop_id=s1.id, to_stop_id=s2.id, mode="walk", distance_km=round(dist, 3), duration_min=max(walk_dur, 1.5), fare=0.0, geometry=geom))
-                    db.add(Edge(route_id=None, from_stop_id=s2.id, to_stop_id=s1.id, mode="walk", distance_km=round(dist, 3), duration_min=max(walk_dur, 1.5), fare=0.0, geometry=geom))
-                    transfers_count += 2
+    # Spatial grid bucketing (~0.005 deg ≈ 550m) for O(N) neighbor lookup
+    cell_size = 0.005
+    grid = {}
+    for s in all_stops:
+        cell = (int(s.lat / cell_size), int(s.lon / cell_size))
+        grid.setdefault(cell, []).append(s)
 
+    seen_pairs = set()
+    for s1 in all_stops:
+        cx, cy = int(s1.lat / cell_size), int(s1.lon / cell_size)
+        for dx in (-1, 0, 1):
+            for dy in (-1, 0, 1):
+                for s2 in grid.get((cx + dx, cy + dy), ()):
+                    if s1.id >= s2.id:
+                        continue
+                    pair = (s1.id, s2.id)
+                    if pair in seen_pairs:
+                        continue
+                    seen_pairs.add(pair)
+
+                    # Cross-mode transfer within 500m; bus-to-bus / boat-to-boat transfer within 150m
+                    if s1.mode != s2.mode:
+                        max_dist = 0.50
+                    elif s1.mode in ("bus", "city_boat") and s2.mode == s1.mode:
+                        max_dist = 0.15
+                    else:
+                        continue
+
+                    dist = haversine_km(s1.lat, s1.lon, s2.lat, s2.lon)
+                    if dist <= max_dist:
+                        walk_dur = round(dist * 13.3 + 1.5, 1) # Walk ~4.5 km/h + 1.5min transfer overhead
+                        geom = json.dumps([[s1.lat, s1.lon], [s2.lat, s2.lon]])
+                        transfer_edges.append(Edge(route_id=None, from_stop_id=s1.id, to_stop_id=s2.id, mode="walk", distance_km=round(dist, 3), duration_min=max(walk_dur, 1.5), fare=0.0, geometry=geom))
+                        transfer_edges.append(Edge(route_id=None, from_stop_id=s2.id, to_stop_id=s1.id, mode="walk", distance_km=round(dist, 3), duration_min=max(walk_dur, 1.5), fare=0.0, geometry=geom))
+                        transfers_count += 2
+
+    db.bulk_save_objects(transfer_edges)
     db.commit()
     print(f"Successfully created {transfers_count} Multimodal Transfer Edges.")
     print("Database Ingestion Complete! SQLite database 'smartroute.db' ready.")

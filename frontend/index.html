@@ -76,14 +76,18 @@
     <aside class="w-96 bg-white border-r border-slate-200 flex flex-col shadow-lg z-10 flex-shrink-0">
 
       <!-- Tabs -->
-      <div class="flex border-b border-slate-200 bg-slate-100/70 p-1.5 gap-1 text-sm font-medium">
+      <div class="flex border-b border-slate-200 bg-slate-100/70 p-1.5 gap-1 text-xs font-medium">
         <button id="tab-plan-btn" onclick="switchTab('plan')"
-          class="flex-1 py-1.5 px-3 rounded-md bg-white shadow-sm text-blue-600 font-semibold flex items-center justify-center gap-1.5 transition">
+          class="flex-1 py-1.5 px-2 rounded-md bg-white shadow-sm text-blue-600 font-semibold flex items-center justify-center gap-1 transition">
           <i class="ph ph-path"></i> Plan Trip
         </button>
         <button id="tab-network-btn" onclick="switchTab('network')"
-          class="flex-1 py-1.5 px-3 rounded-md text-slate-600 hover:text-slate-900 flex items-center justify-center gap-1.5 transition">
-          <i class="ph ph-tree-structure"></i> Transit Network
+          class="flex-1 py-1.5 px-2 rounded-md text-slate-600 hover:text-slate-900 flex items-center justify-center gap-1 transition">
+          <i class="ph ph-tree-structure"></i> Network
+        </button>
+        <button id="tab-analytics-btn" onclick="switchTab('analytics')"
+          class="flex-1 py-1.5 px-2 rounded-md text-slate-600 hover:text-slate-900 flex items-center justify-center gap-1 transition">
+          <i class="ph ph-chart-bar"></i> Analytics &amp; Fares
         </button>
       </div>
 
@@ -94,25 +98,49 @@
         <div class="bg-slate-50 p-3.5 rounded-xl border border-slate-200 space-y-3">
 
           <!-- Origin -->
-          <div>
+          <div class="relative">
             <div class="flex items-center justify-between mb-1">
               <label class="text-xs font-semibold text-slate-600 uppercase tracking-wider flex items-center gap-1">
                 <i class="ph ph-map-pin text-emerald-600"></i> Origin Location
               </label>
-              <button type="button" id="btn-pick-orig" onclick="togglePickingMode('origin')"
-                class="text-[11px] px-2 py-0.5 rounded-full font-medium border bg-white text-blue-600 border-blue-300 hover:bg-blue-50 transition">
-                🎯 Pick on Map
-              </button>
+              <div class="flex items-center gap-1">
+                <button type="button" id="btn-my-loc-orig" onclick="useMyLocationAsOrigin()"
+                  class="text-[11px] px-2 py-0.5 rounded-full font-medium border bg-emerald-50 text-emerald-700 border-emerald-300 hover:bg-emerald-100 transition">
+                  📍 Use My Current Location
+                </button>
+                <button type="button" id="btn-pick-orig" onclick="togglePickingMode('origin')"
+                  class="text-[11px] px-2 py-0.5 rounded-full font-medium border bg-white text-blue-600 border-blue-300 hover:bg-blue-50 transition">
+                  🎯 Pick on Map
+                </button>
+              </div>
+            </div>
+            <div class="relative mb-1.5">
+              <input id="origin-filter" type="text" autocomplete="off"
+                onfocus="openSuggestions('origin')"
+                oninput="onSearchInput('origin')"
+                onkeydown="onSearchKeydown(event, 'origin')"
+                placeholder="🔍 Search stop, area, or landmark (e.g. Lulu, Vypin, Aluva)..."
+                class="w-full text-xs pl-2.5 pr-7 py-2 rounded-lg border border-slate-300 focus:ring-2 focus:ring-blue-500 focus:outline-none bg-white" />
+              <button type="button" id="origin-clear-btn" onclick="clearSearchInput('origin')"
+                class="hidden absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-rose-500 text-xs font-bold">✕</button>
+              <div id="origin-suggestions"
+                class="hidden absolute left-0 right-0 top-full mt-1 bg-white border border-slate-200 rounded-xl shadow-xl z-40 max-h-64 overflow-y-auto custom-scrollbar divide-y divide-slate-100">
+              </div>
             </div>
             <select id="origin-select" onchange="onOriginChange()"
-              class="w-full text-sm p-2 rounded-lg border border-slate-300 focus:ring-2 focus:ring-blue-500 focus:outline-none bg-white">
-              <option value="">Select departure point or pick on map...</option>
+              class="w-full text-xs p-1.5 rounded-lg border border-slate-200 focus:ring-2 focus:ring-blue-500 focus:outline-none bg-white text-slate-700">
+              <option value="">Or choose from stop list...</option>
             </select>
             <div id="origin-custom-badge"
               class="hidden mt-1 p-2 bg-emerald-50 border border-emerald-200 rounded-lg text-xs flex items-center justify-between">
               <span id="origin-custom-name" class="font-medium text-emerald-900 truncate"></span>
               <button onclick="clearCustomPoint('origin')"
                 class="text-slate-400 hover:text-red-500 font-bold px-1 text-xs">✕</button>
+            </div>
+            <div id="gps-feedback-box"
+              class="hidden mt-1.5 p-2 rounded-lg border text-[11px] flex items-center justify-between gap-2">
+              <span id="gps-feedback-text" class="truncate"></span>
+              <button type="button" onclick="hideGpsFeedback()" class="font-bold opacity-70 hover:opacity-100 px-1">✕</button>
             </div>
           </div>
 
@@ -126,7 +154,7 @@
           </div>
 
           <!-- Destination -->
-          <div>
+          <div class="relative">
             <div class="flex items-center justify-between mb-1">
               <label class="text-xs font-semibold text-slate-600 uppercase tracking-wider flex items-center gap-1">
                 <i class="ph ph-flag text-rose-600"></i> Destination Location
@@ -136,9 +164,22 @@
                 🎯 Pick on Map
               </button>
             </div>
+            <div class="relative mb-1.5">
+              <input id="dest-filter" type="text" autocomplete="off"
+                onfocus="openSuggestions('destination')"
+                oninput="onSearchInput('destination')"
+                onkeydown="onSearchKeydown(event, 'destination')"
+                placeholder="🔍 Search stop, area, or landmark (e.g. Infopark, Fort Kochi)..."
+                class="w-full text-xs pl-2.5 pr-7 py-2 rounded-lg border border-slate-300 focus:ring-2 focus:ring-blue-500 focus:outline-none bg-white" />
+              <button type="button" id="dest-clear-btn" onclick="clearSearchInput('destination')"
+                class="hidden absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-rose-500 text-xs font-bold">✕</button>
+              <div id="dest-suggestions"
+                class="hidden absolute left-0 right-0 top-full mt-1 bg-white border border-slate-200 rounded-xl shadow-xl z-40 max-h-64 overflow-y-auto custom-scrollbar divide-y divide-slate-100">
+              </div>
+            </div>
             <select id="dest-select" onchange="onDestChange()"
-              class="w-full text-sm p-2 rounded-lg border border-slate-300 focus:ring-2 focus:ring-blue-500 focus:outline-none bg-white">
-              <option value="">Select destination or pick on map...</option>
+              class="w-full text-xs p-1.5 rounded-lg border border-slate-200 focus:ring-2 focus:ring-blue-500 focus:outline-none bg-white text-slate-700">
+              <option value="">Or choose from stop list...</option>
             </select>
             <div id="dest-custom-badge"
               class="hidden mt-1 p-2 bg-rose-50 border border-rose-200 rounded-lg text-xs flex items-center justify-between">
@@ -153,7 +194,7 @@
             <label class="block text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-1">
               ⚡ Quick-Filter Toggle
             </label>
-            <div class="grid grid-cols-3 gap-1 bg-slate-200/70 p-1 rounded-lg text-xs font-medium">
+            <div class="grid grid-cols-4 gap-1 bg-slate-200/70 p-1 rounded-lg text-[11px] font-medium">
               <button type="button" id="pref-fastest" onclick="setPreference('fastest')"
                 class="py-1 rounded-md bg-white shadow text-blue-700 font-bold transition">
                 ⚡ Fastest
@@ -166,6 +207,26 @@
                 class="py-1 rounded-md text-slate-600 hover:text-slate-900 transition">
                 🌿 Greenest
               </button>
+              <button type="button" id="pref-least_transfers" onclick="setPreference('least_transfers')"
+                class="py-1 rounded-md text-slate-600 hover:text-slate-900 transition">
+                🔄 Fewest
+              </button>
+            </div>
+          </div>
+
+          <!-- Departure Time Selector -->
+          <div>
+            <label class="block text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-1">
+              🕒 Departure Time
+            </label>
+            <div class="flex items-center gap-1.5">
+              <button type="button" id="depart-now-btn" onclick="setDepartureNow()"
+                class="px-2.5 py-1.5 rounded-lg text-xs font-bold bg-blue-600 text-white shadow-xs transition">
+                Now
+              </button>
+              <input type="time" id="departure-time-input" onchange="onDepartureTimeChange()"
+                title="Choose departure time or leave on Now"
+                class="flex-1 px-2.5 py-1 bg-white border border-slate-300 rounded-lg text-xs font-medium text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none" />
             </div>
           </div>
 
@@ -242,22 +303,85 @@
           </label>
           <label class="flex items-center justify-between p-2.5 bg-slate-50 rounded-lg border border-slate-200">
             <span class="flex items-center gap-2 font-medium">
-              <span class="w-3 h-3 rounded-full bg-teal-600"></span> Water Metro Line 1 (Vyttila ↔ Kakkanad)
+              <span class="w-3 h-3 rounded-full bg-teal-600"></span> Water Metro (KWML)
             </span>
-            <span class="text-slate-400 text-[11px]">VYT-KKD</span>
+            <span id="wm-network-count" class="text-slate-400 text-[11px]">13 Jetties • 5 Routes</span>
+          </label>
+          <label id="boat-network-row" class="hidden flex items-center justify-between p-2.5 bg-slate-50 rounded-lg border border-slate-200">
+            <span class="flex items-center gap-2 font-medium">
+              <span class="w-3 h-3 rounded-full bg-cyan-600"></span> Kochi City Boat / Water Ferry
+            </span>
+            <span id="boat-network-count" class="text-slate-400 text-[11px]">Loading...</span>
           </label>
           <label class="flex items-center justify-between p-2.5 bg-slate-50 rounded-lg border border-slate-200">
             <span class="flex items-center gap-2 font-medium">
-              <span class="w-3 h-3 rounded-full bg-teal-600"></span> Water Metro Line 2 (High Court ↔ Fort Kochi)
+              <span class="w-3 h-3 rounded-full bg-orange-600"></span> Bus &amp; Feeder Routes
             </span>
-            <span class="text-slate-400 text-[11px]">HCT-FKI</span>
+            <span id="bus-network-count" class="text-slate-400 text-[11px]">Loading...</span>
           </label>
           <label class="flex items-center justify-between p-2.5 bg-slate-50 rounded-lg border border-slate-200">
             <span class="flex items-center gap-2 font-medium">
-              <span class="w-3 h-3 rounded-full bg-orange-600"></span> Feeder Bus Routes
+              <span class="w-3 h-3 rounded-full bg-slate-500"></span> Walking Interchanges (≤ 500m)
             </span>
-            <span class="text-slate-400 text-[11px]">22 Stops</span>
+            <span class="text-slate-400 text-[11px]">All Modes Linked</span>
           </label>
+        </div>
+      </div>
+
+      <!-- Tab Content: Analytics & Official Fares -->
+      <div id="tab-analytics" class="hidden flex-1 overflow-y-auto p-4 custom-scrollbar space-y-4">
+        <!-- Active Trip Comparison -->
+        <div class="bg-gradient-to-br from-slate-900 to-slate-800 text-white rounded-xl p-3.5 shadow-sm space-y-2.5">
+          <div class="flex items-center justify-between">
+            <span class="text-[11px] font-bold uppercase tracking-wider text-blue-300">📊 Active Trip Cost &amp; Eco Analysis</span>
+            <span id="an-trip-badge" class="text-[10px] px-2 py-0.5 rounded-full bg-white/10 text-slate-200">No route yet</span>
+          </div>
+          <div id="an-trip-body" class="text-xs text-slate-300 space-y-2">
+            <p class="text-[11px] text-slate-300">Plan a multimodal trip to compare transit fares, Kochi1 Card 20% savings, and CO₂ avoided vs private vehicles.</p>
+            <button type="button" onclick="switchTab('plan'); setTrip('BUS_RAJAGIRI', 'WM_S8')"
+              class="w-full py-1.5 px-3 bg-blue-600 hover:bg-blue-500 text-white rounded-lg text-[11px] font-semibold transition">
+              Run Sample: Rajagiri → Fort Kochi
+            </button>
+          </div>
+        </div>
+
+        <!-- Network Live KPIs -->
+        <div>
+          <h3 class="text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Kochi MaaS Network KPIs</h3>
+          <div class="grid grid-cols-2 gap-2 text-xs">
+            <div class="p-2.5 bg-slate-50 rounded-xl border border-slate-200">
+              <span class="text-[10px] text-slate-400 uppercase font-semibold block">Transit Stops</span>
+              <span id="an-stops-total" class="text-base font-extrabold text-slate-800">--</span>
+            </div>
+            <div class="p-2.5 bg-slate-50 rounded-xl border border-slate-200">
+              <span class="text-[10px] text-slate-400 uppercase font-semibold block">Active Routes</span>
+              <span id="an-routes-total" class="text-base font-extrabold text-slate-800">--</span>
+            </div>
+            <div class="p-2.5 bg-slate-50 rounded-xl border border-slate-200">
+              <span class="text-[10px] text-slate-400 uppercase font-semibold block">Daily Departures</span>
+              <span id="an-schedules-total" class="text-base font-extrabold text-blue-700">--</span>
+            </div>
+            <div class="p-2.5 bg-slate-50 rounded-xl border border-slate-200">
+              <span class="text-[10px] text-slate-400 uppercase font-semibold block">Official Fare Rules</span>
+              <span id="an-fares-total" class="text-base font-extrabold text-emerald-700">--</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Mode Coverage Breakdown -->
+        <div>
+          <h3 class="text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Coverage &amp; Official Fares by Mode</h3>
+          <div id="an-modes-container" class="space-y-2 text-xs">
+            <div class="p-3 bg-slate-50 rounded-xl border border-slate-200 text-slate-400 text-[11px]">Loading analytics...</div>
+          </div>
+        </div>
+
+        <!-- Route Schedules & Operating Hours -->
+        <div>
+          <h3 class="text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Route Operating Windows</h3>
+          <div id="an-routes-container" class="space-y-1.5 text-xs">
+            <div class="p-3 bg-slate-50 rounded-xl border border-slate-200 text-slate-400 text-[11px]">Loading route schedules...</div>
+          </div>
         </div>
       </div>
 
@@ -266,6 +390,84 @@
     <!-- Map Container -->
     <main class="flex-1 relative">
       <div id="map"></div>
+
+      <!-- Live Tracking Controls Floating Pill (Top-Left of Map) -->
+      <div
+        class="absolute top-4 left-4 z-10 bg-white/95 backdrop-blur-md border border-slate-200 shadow-md rounded-xl p-1 flex items-center gap-1 text-xs">
+        <button onclick="toggleLiveVehicles()" id="btn-live-vehicles"
+          class="px-2.5 py-1 rounded-lg font-semibold text-slate-700 hover:bg-slate-100 flex items-center gap-1.5 transition">
+          <span id="live-dot" class="w-2 h-2 rounded-full bg-slate-400"></span>
+          <span>Live Vehicles</span>
+          <span id="live-count-badge" class="hidden text-[10px] bg-emerald-100 text-emerald-700 px-1.5 rounded-full font-bold">0</span>
+        </button>
+        <button onclick="toggleLiveScope()" id="btn-live-scope" title="Switch between Active Route vs All Kochi Vehicles"
+          class="hidden px-2 py-1 rounded-lg font-medium bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] transition">
+          Route Only
+        </button>
+        <div class="w-px h-4 bg-slate-200"></div>
+        <button onclick="toggleUserGps()" id="btn-user-gps"
+          class="px-2.5 py-1 rounded-lg font-semibold text-slate-700 hover:bg-blue-50 flex items-center gap-1 transition">
+          <span>📍 Start Live Tracking</span>
+        </button>
+      </div>
+
+      <!-- Google Maps-style Live Turn-by-Turn Navigation HUD -->
+      <div id="nav-hud-banner"
+        class="hidden absolute top-16 left-1/2 -translate-x-1/2 z-30 w-[min(92%,460px)] bg-emerald-950/95 backdrop-blur-md text-white rounded-2xl shadow-2xl border border-emerald-500/40 overflow-hidden">
+        <div class="p-3.5 flex items-start gap-3">
+          <div id="nav-step-icon"
+            class="w-10 h-10 rounded-xl bg-emerald-600 flex items-center justify-center text-xl flex-shrink-0 shadow">
+            🧭
+          </div>
+          <div class="flex-1 min-w-0">
+            <div class="flex items-center justify-between gap-2">
+              <span id="nav-step-badge" class="text-[10px] font-bold uppercase tracking-wider text-emerald-300">Step 1 of 1</span>
+              <span id="nav-eta-badge" class="text-[11px] font-bold bg-emerald-800/80 px-2 py-0.5 rounded-full text-emerald-100">-- min • -- km</span>
+            </div>
+            <div id="nav-instruction" class="text-sm font-bold leading-snug mt-0.5 text-white">Starting navigation...</div>
+            <div id="nav-next-stop" class="text-[11px] text-emerald-200/90 mt-0.5 truncate">Next: --</div>
+          </div>
+        </div>
+        <div class="bg-slate-900/70 px-3 py-2 flex items-center justify-between gap-1.5 border-t border-emerald-800/60 text-[11px]">
+          <div class="flex items-center gap-1.5">
+            <button type="button" id="btn-nav-sim" onclick="toggleNavSimulation()"
+              class="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-semibold transition">
+              ▶ Simulate Move
+            </button>
+            <button type="button" id="btn-nav-gps" onclick="enableRealGpsNavigation()"
+              class="px-2.5 py-1 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-100 font-medium transition">
+              📡 Real GPS
+            </button>
+            <button type="button" id="btn-nav-recenter" onclick="recenterNavCamera()"
+              class="hidden px-2 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold transition">
+              🎯 Re-center
+            </button>
+          </div>
+          <button type="button" onclick="stopNavigation()"
+            class="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-bold transition">
+            ✕ Exit
+          </button>
+        </div>
+      </div>
+
+      <!-- Live GPS Next-Stop / Coordinates / Error Status Card -->
+      <div id="live-gps-status"
+        class="hidden absolute bottom-5 left-4 z-10 bg-slate-900/90 backdrop-blur-md text-white px-3.5 py-2.5 rounded-xl shadow-lg border border-slate-700 text-xs flex items-center gap-2.5 max-w-md">
+        <span id="live-gps-indicator" class="w-2.5 h-2.5 rounded-full bg-sky-400 animate-ping flex-shrink-0"></span>
+        <div class="min-w-0 flex-1">
+          <div id="live-gps-title" class="font-bold truncate">GPS Active</div>
+          <div id="live-gps-sub" class="text-[11px] text-slate-300 truncate">Retrieving your position...</div>
+          <div id="live-gps-coords" class="text-[10px] text-sky-300 font-mono truncate"></div>
+        </div>
+        <div class="flex items-center gap-1 flex-shrink-0">
+          <button type="button" onclick="useCurrentLocationAsStart()" class="px-2 py-1 bg-emerald-600 hover:bg-emerald-500 rounded-md text-[10px] font-bold">
+            Set Start
+          </button>
+          <button type="button" onclick="stopUserGpsTracking()" class="px-2 py-1 bg-rose-600 hover:bg-rose-500 rounded-md text-[10px] font-bold">
+            Stop
+          </button>
+        </div>
+      </div>
 
       <!-- Layer Switcher Floating Pill -->
       <div
@@ -288,6 +490,57 @@
         <button onclick="togglePickingMode(null)"
           class="px-2 py-0.5 bg-slate-700 hover:bg-slate-600 rounded text-[11px] font-medium">Cancel (Esc)</button>
       </div>
+
+      <!-- Floating AI Help Chatbot Button -->
+      <button type="button" id="ai-chat-fab" onclick="toggleAIChat()"
+        class="absolute bottom-5 right-5 z-30 bg-slate-900 hover:bg-blue-700 text-white px-4 py-2.5 rounded-full shadow-2xl border border-slate-700 flex items-center gap-2 text-xs font-bold transition">
+        <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
+        <span>🤖 AI Help</span>
+      </button>
+
+      <!-- Floating AI Help Chatbot Window -->
+      <div id="ai-chat-panel"
+        class="hidden absolute bottom-5 right-5 z-30 w-80 sm:w-96 bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col">
+        <div class="bg-slate-900 text-white px-4 py-3 flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
+            <div>
+              <div class="text-xs font-bold tracking-wide flex items-center gap-1.5">
+                <span>smartRoute AI Help</span>
+                <span id="ai-mode-badge" class="text-[9px] px-1.5 py-0.5 rounded bg-slate-800 text-emerald-300 font-medium">Ready</span>
+              </div>
+              <div class="text-[10px] text-slate-400">Natural chat, routes, fares &amp; navigation</div>
+            </div>
+          </div>
+          <button type="button" onclick="toggleAIChat()"
+            class="text-slate-400 hover:text-white text-sm font-bold px-1.5 py-0.5 rounded">✕</button>
+        </div>
+
+        <div id="ai-chat-messages" class="h-60 overflow-y-auto p-3 text-xs space-y-2.5 bg-slate-50 custom-scrollbar">
+          <div class="bg-white text-slate-800 p-2.5 rounded-xl border border-slate-200 shadow-sm mr-4 leading-relaxed">
+            👋 Hi! I'm your <strong>smartRoute AI Help Assistant</strong>. Ask me for routes (e.g. <em>"Rajagiri to Fort Kochi"</em>) or how to use modes, fares, and live tracking!
+          </div>
+        </div>
+
+        <div class="px-2.5 py-1.5 bg-white border-t border-slate-100 flex flex-wrap gap-1">
+          <button type="button" onclick="askAIPreset('What modes are available?')"
+            class="text-[10px] px-2 py-0.5 bg-slate-100 hover:bg-blue-50 hover:text-blue-700 text-slate-700 rounded-full border border-slate-200 transition">Available modes</button>
+          <button type="button" onclick="askAIPreset('How to go from Rajagiri to Fort Kochi?')"
+            class="text-[10px] px-2 py-0.5 bg-slate-100 hover:bg-blue-50 hover:text-blue-700 text-slate-700 rounded-full border border-slate-200 transition">Rajagiri → Fort Kochi</button>
+          <button type="button" onclick="askAIPreset('How do I use live tracking and GPS?')"
+            class="text-[10px] px-2 py-0.5 bg-slate-100 hover:bg-blue-50 hover:text-blue-700 text-slate-700 rounded-full border border-slate-200 transition">Live tracking help</button>
+          <button type="button" onclick="askAIPreset('How does Kochi1 card fare work?')"
+            class="text-[10px] px-2 py-0.5 bg-slate-100 hover:bg-blue-50 hover:text-blue-700 text-slate-700 rounded-full border border-slate-200 transition">Kochi1 fares</button>
+        </div>
+
+        <form onsubmit="sendAIMessage(event)" class="p-2 bg-white border-t border-slate-200 flex gap-1.5">
+          <input id="ai-chat-input" type="text" autocomplete="off"
+            placeholder="Ask for a route or help..."
+            class="flex-1 text-xs px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          <button type="submit" id="ai-chat-send-btn"
+            class="bg-blue-600 hover:bg-blue-700 text-white px-3 py-2 rounded-lg text-xs font-semibold transition">Send</button>
+        </form>
+      </div>
     </main>
 
   </div>
@@ -297,9 +550,22 @@
     let currentTileLayer;
     let stopsData = [];
     let activeRouteLayer = null;
+    let previewMarkersLayer = null;
+    let liveVehiclesLayer = null;
+    let userGpsLayer = null;
     let networkLayerGroup = null;
+    let liveVehiclesEnabled = false;
+    let liveScopeRouteOnly = false;
+    let liveWs = null;
+    let livePollTimer = null;
+    const vehicleMarkersMap = {};
+    let gpsWatchId = null;
+    let userGpsCoords = null;
+    let userGpsMarker = null;
+    let userGpsCircle = null;
     let customOriginPoint = null;
     let customDestPoint = null;
+    let lastMapPopupPlace = null;
     let pickingMode = null; // 'origin' | 'destination' | null
     let activePreference = 'fastest';
 
@@ -315,8 +581,17 @@
 
       currentTileLayer = L.tileLayer(TILES.google_streets, { maxZoom: 20, attribution: '&copy; Google Maps' }).addTo(map);
       networkLayerGroup = L.layerGroup().addTo(map);
+      previewMarkersLayer = L.layerGroup().addTo(map);
+      liveVehiclesLayer = L.layerGroup().addTo(map);
+      userGpsLayer = L.layerGroup().addTo(map);
 
       map.on('click', handleMapClick);
+      map.on('dragstart', () => {
+        if (navActive) {
+          navFollowCamera = false;
+          document.getElementById('btn-nav-recenter')?.classList.remove('hidden');
+        }
+      });
       document.addEventListener('keydown', (e) => { if (e.key === 'Escape') togglePickingMode(null); });
 
       loadTransitNetwork();
@@ -324,19 +599,22 @@
 
     function setPreference(pref) {
       activePreference = pref;
-      ['fastest', 'cheapest', 'greenest'].forEach(p => {
+      ['fastest', 'cheapest', 'greenest', 'least_transfers'].forEach(p => {
         const btn = document.getElementById(`pref-${p}`);
         if (btn) {
           if (p === pref) {
-            btn.className = `py-1.5 rounded-md bg-white shadow font-bold transition ${p === 'greenest' ? 'text-emerald-700' : 'text-blue-700'}`;
+            btn.className = `py-1 rounded-md bg-white shadow font-bold transition ${p === 'greenest' ? 'text-emerald-700' : 'text-blue-700'}`;
           } else {
-            btn.className = 'py-1.5 rounded-md text-slate-600 hover:text-slate-900 transition';
+            btn.className = 'py-1 rounded-md text-slate-600 hover:text-slate-900 transition';
           }
         }
       });
       if ((customOriginPoint || document.getElementById('origin-select').value) &&
         (customDestPoint || document.getElementById('dest-select').value)) {
+        renderPreviewMarkers();
         planTrip();
+      } else {
+        renderPreviewMarkers();
       }
     }
 
@@ -351,15 +629,222 @@
       });
     }
 
-    async function reverseGeocode(lat, lon) {
-      try {
-        const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lon}&zoom=18`);
-        if (res.ok) {
-          const data = await res.json();
-          if (data.display_name) return data.display_name.split(',').slice(0, 3).join(', ');
+    function haversineKmClient(lat1, lon1, lat2, lon2) {
+      const R = 6371.0;
+      const toRad = d => (d * Math.PI) / 180;
+      const dLat = toRad(lat2 - lat1);
+      const dLon = toRad(lon2 - lon1);
+      const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+      return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    function findNearestLoadedStop(lat, lon) {
+      let best = null;
+      let minDist = Infinity;
+      for (const s of stopsData) {
+        const d = haversineKmClient(lat, lon, s.lat, s.lon);
+        if (d < minDist) {
+          minDist = d;
+          best = s;
         }
-      } catch (e) { }
-      return `Point (${lat.toFixed(4)}, ${lon.toFixed(4)})`;
+      }
+      return best ? { stop: best, distKm: minDist } : null;
+    }
+
+    function formatNominatimPlaceDetailed(data) {
+      if (!data) return null;
+      const addr = data.address || {};
+      const isGeneric = (txt) => !txt || /^\d+[\/\-]?\d*$/.test(txt) || txt.toLowerCase() === 'unnamed road';
+
+      const poiName = (data.name || '').trim();
+      const poiFallback = (
+        addr.amenity || addr.shop || addr.tourism || addr.leisure ||
+        addr.college || addr.university || addr.hospital || addr.office ||
+        addr.building || addr.bus_stop || addr.station || addr.railway || ''
+      ).trim();
+
+      const roadOrLocal = (
+        addr.road || addr.neighbourhood || addr.suburb || addr.quarter ||
+        addr.hamlet || addr.village || addr.town || addr.city_district || ''
+      ).trim();
+
+      let placeName = !isGeneric(poiName) ? poiName : (!isGeneric(poiFallback) ? poiFallback : '');
+      if (!placeName && !isGeneric(roadOrLocal)) placeName = roadOrLocal;
+
+      const rawAreaCandidates = [
+        addr.neighbourhood,
+        addr.suburb,
+        addr.quarter,
+        addr.village || addr.town || addr.city,
+        addr.city_district || addr.state_district
+      ];
+      const areaParts = [];
+      for (const part of rawAreaCandidates) {
+        const clean = (part || '').trim();
+        if (!clean || isGeneric(clean)) continue;
+        if (placeName && clean.toLowerCase() === placeName.toLowerCase()) continue;
+        if (!areaParts.some(p => p.toLowerCase() === clean.toLowerCase())) {
+          areaParts.push(clean);
+        }
+        if (areaParts.length >= 3) break;
+      }
+
+      if (!placeName && data.display_name) {
+        const parts = data.display_name.split(',').map(s => s.trim()).filter(p => !isGeneric(p));
+        if (parts.length) {
+          placeName = parts[0];
+          if (!areaParts.length && parts.length > 1) {
+            areaParts.push(...parts.slice(1, 3));
+          }
+        }
+      }
+
+      if (!placeName) return null;
+      const area = areaParts.join(', ');
+      const fullName = area ? `${placeName}, ${area}` : placeName;
+      return { placeName, area, fullName };
+    }
+
+    function extractPhotonPois(photonData, lat, lon) {
+      if (!photonData || !Array.isArray(photonData.features)) return [];
+      const pois = [];
+      const seen = new Set();
+      for (const f of photonData.features) {
+        const props = f.properties || {};
+        const name = (props.name || '').trim();
+        if (!name || seen.has(name.toLowerCase())) continue;
+
+        const coords = f.geometry?.coordinates || [];
+        const fLon = coords[0];
+        const fLat = coords[1];
+        if (typeof fLat !== 'number' || typeof fLon !== 'number') continue;
+
+        const distKm = haversineKmClient(lat, lon, fLat, fLon);
+        const key = props.osm_key || '';
+        const val = props.osm_value || '';
+        const isRoad = (key === 'highway' && val !== 'bus_stop');
+        if (isRoad) continue;
+        if (distKm > 0.25) continue;
+
+        seen.add(name.toLowerCase());
+        const areaParts = [props.district, props.locality, props.city || props.town, props.county]
+          .map(s => (s || '').trim())
+          .filter(Boolean);
+        pois.push({
+          placeName: name,
+          area: [...new Set(areaParts)].slice(0, 3).join(', '),
+          lat: fLat,
+          lon: fLon,
+          distKm
+        });
+      }
+      pois.sort((a, b) => a.distKm - b.distKm);
+      return pois;
+    }
+
+    async function reverseGeocodeDetailed(lat, lon) {
+      const nearest = findNearestLoadedStop(lat, lon);
+      // If user clicked directly on/at a transit stop (<= 45m), prefer that exact stop name
+      if (nearest && nearest.distKm <= 0.045) {
+        return {
+          placeName: nearest.stop.name,
+          area: `${nearest.stop.agency} Stop`,
+          fullName: nearest.stop.name,
+          nearbyPlaces: []
+        };
+      }
+
+      const [photonRes, nomRes] = await Promise.allSettled([
+        fetch(`https://photon.komoot.io/reverse?lat=${lat}&lon=${lon}&limit=8`).then(r => r.ok ? r.json() : null),
+        fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lon}&zoom=18&addressdetails=1&namedetails=1`).then(r => r.ok ? r.json() : null)
+      ]);
+
+      const photonData = photonRes.status === 'fulfilled' ? photonRes.value : null;
+      const nomData = nomRes.status === 'fulfilled' ? nomRes.value : null;
+
+      const nomFormatted = formatNominatimPlaceDetailed(nomData);
+      const pois = extractPhotonPois(photonData, lat, lon);
+
+      const nomIsRoad = nomData && nomData.category === 'highway';
+      const bestPoi = pois.find(p => p.distKm <= 0.14);
+
+      if (bestPoi) {
+        const area = nomFormatted?.area || bestPoi.area || 'Greater Kochi';
+        const fullName = area ? `${bestPoi.placeName}, ${area}` : bestPoi.placeName;
+        const nearbyPlaces = pois
+          .slice(0, 4)
+          .map(p => ({ ...p, area, fullName: area ? `${p.placeName}, ${area}` : p.placeName }));
+        return { placeName: bestPoi.placeName, area, fullName, nearbyPlaces };
+      }
+
+      if (nomFormatted && (!nomIsRoad || pois.length === 0)) {
+        const nearbyPlaces = pois.slice(0, 3).map(p => ({
+          ...p,
+          area: nomFormatted.area || p.area,
+          fullName: (nomFormatted.area || p.area) ? `${p.placeName}, ${nomFormatted.area || p.area}` : p.placeName
+        }));
+        return { ...nomFormatted, nearbyPlaces };
+      }
+
+      if (pois.length > 0) {
+        const top = pois[0];
+        const area = nomFormatted?.area || top.area || 'Greater Kochi';
+        return {
+          placeName: top.placeName,
+          area,
+          fullName: area ? `${top.placeName}, ${area}` : top.placeName,
+          nearbyPlaces: pois.slice(1, 4).map(p => ({ ...p, area, fullName: area ? `${p.placeName}, ${area}` : p.placeName }))
+        };
+      }
+
+      if (nearest && nearest.distKm <= 2.5) {
+        return {
+          placeName: `Near ${nearest.stop.name}`,
+          area: 'Greater Kochi',
+          fullName: `Near ${nearest.stop.name}`,
+          nearbyPlaces: []
+        };
+      }
+      return {
+        placeName: `Location (${lat.toFixed(4)}, ${lon.toFixed(4)})`,
+        area: 'Greater Kochi',
+        fullName: `Point (${lat.toFixed(4)}, ${lon.toFixed(4)})`,
+        nearbyPlaces: []
+      };
+    }
+
+    async function reverseGeocode(lat, lon) {
+      const details = await reverseGeocodeDetailed(lat, lon);
+      return details.fullName;
+    }
+
+    function renderPreviewMarkers() {
+      if (!previewMarkersLayer) return;
+      previewMarkersLayer.clearLayers();
+
+      const origId = document.getElementById('origin-select')?.value;
+      const origStop = origId ? stopsData.find(s => s.id === origId) : null;
+      const origPt = customOriginPoint || origStop;
+
+      const destId = document.getElementById('dest-select')?.value;
+      const destStop = destId ? stopsData.find(s => s.id === destId) : null;
+      const destPt = customDestPoint || destStop;
+
+      if (origPt?.lat && origPt?.lon) {
+        const icon = L.divIcon({
+          html: `<div style="background:#059669;color:white;border-radius:50%;border:2px solid white;width:34px;height:34px;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 10px rgba(0,0,0,0.3);font-size:16px;">🚀</div>`,
+          iconSize: [34, 34], iconAnchor: [17, 17]
+        });
+        L.marker([origPt.lat, origPt.lon], { icon }).addTo(previewMarkersLayer).bindPopup(`<b>Start: ${escapeHtml(origPt.name)}</b>`);
+      }
+
+      if (destPt?.lat && destPt?.lon) {
+        const icon = L.divIcon({
+          html: `<div style="background:#dc2626;color:white;border-radius:50%;border:2px solid white;width:34px;height:34px;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 10px rgba(0,0,0,0.3);font-size:16px;">🏁</div>`,
+          iconSize: [34, 34], iconAnchor: [17, 17]
+        });
+        L.marker([destPt.lat, destPt.lon], { icon }).addTo(previewMarkersLayer).bindPopup(`<b>End: ${escapeHtml(destPt.name)}</b>`);
+      }
     }
 
     function togglePickingMode(mode) {
@@ -378,36 +863,94 @@
       }
     }
 
+    let activePopupRef = null;
+    let activePopupContext = { nearText: '', lat: 0, lng: 0, nearbyPlaces: [] };
+
+    function selectPopupNearbyPlace(idx) {
+      const p = activePopupContext.nearbyPlaces?.[idx];
+      if (!p || !activePopupRef) return;
+      lastMapPopupPlace = { lat: p.lat, lon: p.lon, name: p.fullName };
+      activePopupRef.setLatLng([p.lat, p.lon]);
+      const nearest = findNearestLoadedStop(p.lat, p.lon);
+      const nearText = nearest ? `Nearest stop: ${nearest.stop.name} (${Math.round(nearest.distKm * 1000)}m)` : activePopupContext.nearText;
+      activePopupRef.setContent(buildMapClickPopupHtml(p.placeName, p.area, nearText, p.lat, p.lon, activePopupContext.nearbyPlaces));
+    }
+
+    function buildMapClickPopupHtml(placeName, areaText, nearText, lat, lng, nearbyPlaces = []) {
+      const otherPlaces = nearbyPlaces
+        .map((p, i) => ({ p, i }))
+        .filter(({ p }) => p.placeName !== placeName);
+      const nearbyHtml = otherPlaces.length ? `
+        <div style="margin-bottom:8px;">
+          <div style="font-size:9px;color:#94a3b8;text-transform:uppercase;font-weight:700;margin-bottom:3px;">Nearby Places</div>
+          <div style="display:flex;flex-wrap:wrap;gap:4px;justify-content:center;">
+            ${otherPlaces.map(({ p, i }) => `<button onclick="selectPopupNearbyPlace(${i})" style="background:#f1f5f9;color:#334155;border:1px solid #cbd5e1;padding:2px 6px;border-radius:999px;font-size:10px;cursor:pointer;">${escapeHtml(p.placeName)}</button>`).join('')}
+          </div>
+        </div>` : '';
+
+      return `
+        <div style="font-family:sans-serif;padding:4px;text-align:center;min-width:210px;max-width:270px;">
+          <div style="font-weight:700;font-size:13px;color:#0f172a;margin-bottom:2px;">📍 ${escapeHtml(placeName)}</div>
+          ${areaText ? `<div style="font-size:11px;font-weight:500;color:#475569;margin-bottom:4px;">${escapeHtml(areaText)}</div>` : ''}
+          ${nearText ? `<div style="font-size:10px;color:#64748b;margin-bottom:6px;">${escapeHtml(nearText)}</div>` : ''}
+          ${nearbyHtml}
+          <div style="display:flex;gap:6px;justify-content:center;">
+            <button onclick="setMapClickPoint('origin', ${lat}, ${lng})" style="background:#059669;color:white;border:none;padding:5px 10px;border-radius:6px;font-size:11px;font-weight:600;cursor:pointer;">🚀 Set Start</button>
+            <button onclick="setMapClickPoint('destination', ${lat}, ${lng})" style="background:#dc2626;color:white;border:none;padding:5px 10px;border-radius:6px;font-size:11px;font-weight:600;cursor:pointer;">🏁 Set End</button>
+          </div>
+        </div>
+      `;
+    }
+
     async function handleMapClick(e) {
       const { lat, lng } = e.latlng;
       if (pickingMode) {
-        const name = await reverseGeocode(lat, lng);
-        setCustomPoint(pickingMode, { name, lat, lon: lng });
+        const mode = pickingMode;
         togglePickingMode(null);
+        const info = await reverseGeocodeDetailed(lat, lng);
+        setCustomPoint(mode, { name: info.fullName, lat, lon: lng });
       } else {
+        const nearest = findNearestLoadedStop(lat, lng);
+        const nearText = nearest ? `Nearest stop: ${nearest.stop.name} (${Math.round(nearest.distKm * 1000)}m)` : `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
+        lastMapPopupPlace = { lat, lon: lng, name: null };
+
         const popup = L.popup()
           .setLatLng([lat, lng])
-          .setContent(`
-            <div style="font-family:sans-serif;padding:4px;text-align:center;min-width:170px;">
-              <div style="font-weight:700;font-size:13px;color:#0f172a;margin-bottom:2px;">📍 Picked Location</div>
-              <div style="font-size:11px;color:#64748b;margin-bottom:8px;font-family:monospace;">${lat.toFixed(4)}, ${lng.toFixed(4)}</div>
-              <div style="display:flex;gap:6px;justify-content:center;">
-                <button onclick="setMapClickPoint('origin', ${lat}, ${lng})" style="background:#059669;color:white;border:none;padding:5px 10px;border-radius:6px;font-size:11px;font-weight:600;cursor:pointer;">🚀 Set Start</button>
-                <button onclick="setMapClickPoint('destination', ${lat}, ${lng})" style="background:#dc2626;color:white;border:none;padding:5px 10px;border-radius:6px;font-size:11px;font-weight:600;cursor:pointer;">🏁 Set End</button>
-              </div>
-            </div>
-          `).openOn(map);
+          .setContent(buildMapClickPopupHtml('Finding place name...', 'Loading area...', nearText, lat, lng))
+          .openOn(map);
+        activePopupRef = popup;
+
+        const info = await reverseGeocodeDetailed(lat, lng);
+        lastMapPopupPlace = { lat, lon: lng, name: info.fullName };
+        activePopupContext = { nearText, lat, lng, nearbyPlaces: info.nearbyPlaces || [] };
+        if (popup.isOpen()) {
+          popup.setContent(buildMapClickPopupHtml(info.placeName, info.area, nearText, lat, lng, activePopupContext.nearbyPlaces));
+        }
       }
     }
 
     async function setMapClickPoint(type, lat, lon) {
       map.closePopup();
-      const name = await reverseGeocode(lat, lon);
+      let name = null;
+      if (lastMapPopupPlace &&
+        Math.abs(lastMapPopupPlace.lat - lat) < 1e-6 &&
+        Math.abs(lastMapPopupPlace.lon - lon) < 1e-6 &&
+        lastMapPopupPlace.name) {
+        name = lastMapPopupPlace.name;
+      } else {
+        name = await reverseGeocode(lat, lon);
+      }
       setCustomPoint(type, { name, lat, lon });
     }
 
     function setCustomPoint(type, pt) {
-      if (type === 'origin') {
+      const isOrigin = (type === 'origin');
+      const filterEl = document.getElementById(isOrigin ? 'origin-filter' : 'dest-filter');
+      const clearBtn = document.getElementById(isOrigin ? 'origin-clear-btn' : 'dest-clear-btn');
+      if (filterEl) filterEl.value = pt.name;
+      if (clearBtn) clearBtn.classList.remove('hidden');
+
+      if (isOrigin) {
         customOriginPoint = pt;
         document.getElementById('origin-select').value = '';
         document.getElementById('origin-custom-name').innerText = `🚀 ${pt.name}`;
@@ -420,7 +963,10 @@
       }
       if ((customOriginPoint || document.getElementById('origin-select').value) &&
         (customDestPoint || document.getElementById('dest-select').value)) {
+        renderPreviewMarkers();
         planTrip();
+      } else {
+        renderPreviewMarkers();
       }
     }
 
@@ -434,11 +980,29 @@
       }
     }
 
+    function syncFilterFromSelect(type) {
+      const isOrigin = (type === 'origin');
+      const sel = document.getElementById(isOrigin ? 'origin-select' : 'dest-select');
+      const filterEl = document.getElementById(isOrigin ? 'origin-filter' : 'dest-filter');
+      const clearBtn = document.getElementById(isOrigin ? 'origin-clear-btn' : 'dest-clear-btn');
+      const stop = stopsData.find(s => s.id === sel.value);
+      if (filterEl) filterEl.value = stop ? stop.name : '';
+      if (clearBtn) clearBtn.classList.toggle('hidden', !stop);
+    }
+
     function onOriginChange() {
-      if (document.getElementById('origin-select').value) clearCustomPoint('origin');
+      if (document.getElementById('origin-select').value) {
+        clearCustomPoint('origin');
+        syncFilterFromSelect('origin');
+        if (customDestPoint || document.getElementById('dest-select').value) planTrip();
+      }
     }
     function onDestChange() {
-      if (document.getElementById('dest-select').value) clearCustomPoint('destination');
+      if (document.getElementById('dest-select').value) {
+        clearCustomPoint('destination');
+        syncFilterFromSelect('destination');
+        if (customOriginPoint || document.getElementById('origin-select').value) planTrip();
+      }
     }
 
     function swapOriginDest() {
@@ -448,9 +1012,12 @@
 
       const origSel = document.getElementById('origin-select');
       const destSel = document.getElementById('dest-select');
-      const tempVal = origSel.value;
-      origSel.value = destSel.value;
-      destSel.value = tempVal;
+      const oldOrigVal = origSel.value;
+      const oldDestVal = destSel.value;
+      filterStopSelect('origin', oldDestVal);
+      filterStopSelect('destination', oldOrigVal);
+      syncFilterFromSelect('origin');
+      syncFilterFromSelect('destination');
 
       if (customOriginPoint) setCustomPoint('origin', customOriginPoint); else clearCustomPoint('origin');
       if (customDestPoint) setCustomPoint('destination', customDestPoint); else clearCustomPoint('destination');
@@ -458,22 +1025,365 @@
       planTrip();
     }
 
+    // -------------------------------------------------------------------------
+    // Live Location & Transit Stop Autocomplete (Stops + Related Kochi Places)
+    // -------------------------------------------------------------------------
+    const searchTimers = { origin: null, destination: null };
+    const placeResultsCache = { origin: [], destination: [] };
+    const searchReqSeq = { origin: 0, destination: 0 };
+    const activeSuggestionIdx = { origin: -1, destination: -1 };
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function scoreStopMatch(stop, query, tokens) {
+      const nameLower = stop.name.toLowerCase();
+      const agencyLower = stop.agency.toLowerCase();
+      const combined = `${nameLower} ${agencyLower}`;
+
+      if (!tokens.every(t => combined.includes(t))) return -1;
+
+      let score = 0;
+      if (nameLower === query) score += 1000;
+      else if (nameLower.startsWith(query)) score += 600;
+      else if (nameLower.includes(` ${query}`)) score += 400;
+      else if (nameLower.includes(query)) score += 250;
+      else score += 100;
+
+      // Boost primary hubs slightly so key Metro / Water Metro / Campus stops surface cleanly
+      if (stop.agency === 'KMRL') score += 45;
+      else if (stop.agency === 'KWML') score += 35;
+      else if (stop.agency === 'FeederBus') score += 25;
+      return score;
+    }
+
+    function getMatchingStops(query, maxCount = 8) {
+      const q = query.trim().toLowerCase();
+      if (!q) {
+        // Popular / core stops across modes when input is focused empty
+        const featuredIds = [
+          'KMRL_ALVA', 'KMRL_EDAP', 'KMRL_MGRD', 'KMRL_VYTA',
+          'WM_S8', 'WM_S7', 'WM_S1', 'BUS_RAJAGIRI', 'BUS_INFOPARK_P1', 'BUS_CUSAT'
+        ];
+        const featured = featuredIds.map(id => stopsData.find(s => s.id === id)).filter(Boolean);
+        return featured.length ? featured : stopsData.slice(0, maxCount);
+      }
+
+      const tokens = q.split(/\s+/).filter(Boolean);
+      const scored = [];
+      for (const s of stopsData) {
+        const sc = scoreStopMatch(s, q, tokens);
+        if (sc >= 0) scored.push({ stop: s, score: sc });
+      }
+      scored.sort((a, b) => b.score - a.score || a.stop.name.localeCompare(b.stop.name));
+      return scored.slice(0, maxCount).map(x => x.stop);
+    }
+
+    async function fetchRelatedPlaces(query) {
+      try {
+        const url = `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query + ' Kochi Kerala India')}&viewbox=76.10,10.28,76.55,9.78&bounded=0&countrycodes=in&limit=5`;
+        const res = await fetch(url);
+        if (!res.ok) return [];
+        const data = await res.json();
+        return data.map(item => {
+          const parts = item.display_name.split(',').map(p => p.trim());
+          return {
+            name: parts.slice(0, 2).join(', '),
+            subtitle: parts.slice(2, 4).join(', ') || 'Greater Kochi, Kerala',
+            lat: parseFloat(item.lat),
+            lon: parseFloat(item.lon)
+          };
+        });
+      } catch (e) {
+        return [];
+      }
+    }
+
+    function renderSuggestions(type, isSearchingPlaces = false) {
+      const isOrigin = (type === 'origin');
+      const inputEl = document.getElementById(isOrigin ? 'origin-filter' : 'dest-filter');
+      const box = document.getElementById(isOrigin ? 'origin-suggestions' : 'dest-suggestions');
+      const query = (inputEl?.value || '').trim();
+      const matchedStops = getMatchingStops(query, 8);
+      const places = query.length >= 2 ? placeResultsCache[type] : [];
+
+      activeSuggestionIdx[type] = -1;
+      const modeIcon = { metro: '🚆', water_metro: '🚤', city_boat: '⛵', bus: '🚌' };
+      const modeLabel = { metro: 'Metro', water_metro: 'Water Metro', city_boat: 'City Boat', bus: 'Bus' };
+
+      let html = '';
+
+      if (isOrigin && (!query || 'my location current gps here'.includes(query.toLowerCase()))) {
+        html += `
+          <button type="button" data-suggestion-item="1"
+            onclick="useMyLocationAsOrigin()"
+            class="w-full text-left px-2.5 py-2 bg-sky-50/70 hover:bg-sky-100 flex items-center justify-between gap-2 transition">
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="text-sm flex-shrink-0">📍</span>
+              <div class="min-w-0">
+                <div class="text-xs font-bold text-sky-900 truncate">Your Current Location</div>
+                <div class="text-[10px] text-sky-700 truncate">Use live device GPS as Origin</div>
+              </div>
+            </div>
+            <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-sky-600 text-white flex-shrink-0">GPS</span>
+          </button>
+        `;
+      }
+
+      if (matchedStops.length > 0) {
+        html += `<div class="px-2.5 py-1 bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-500">${query ? 'Matching Transit Stops' : 'Popular Hubs & Stations'}</div>`;
+        matchedStops.forEach(s => {
+          const icon = modeIcon[s.mode] || '🚏';
+          const mLabel = modeLabel[s.mode] || 'Transit';
+          html += `
+            <button type="button" data-suggestion-item="1"
+              onclick="selectStopSuggestion('${type}', '${escapeHtml(s.id)}')"
+              class="w-full text-left px-2.5 py-2 hover:bg-blue-50 flex items-center justify-between gap-2 transition">
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="text-sm flex-shrink-0">${icon}</span>
+                <div class="min-w-0">
+                  <div class="text-xs font-semibold text-slate-800 truncate">${escapeHtml(s.name)}</div>
+                  <div class="text-[10px] text-slate-500 truncate">${escapeHtml(s.agency)}</div>
+                </div>
+              </div>
+              <span class="text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 flex-shrink-0">${mLabel}</span>
+            </button>
+          `;
+        });
+      }
+
+      if (query.length >= 2) {
+        html += `<div class="px-2.5 py-1 bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-500 flex items-center justify-between">
+          <span>Related Places &amp; Landmarks</span>
+          ${isSearchingPlaces ? '<span class="text-blue-600 font-normal normal-case">Searching...</span>' : ''}
+        </div>`;
+
+        if (places.length > 0) {
+          places.forEach((p, idx) => {
+            html += `
+              <button type="button" data-suggestion-item="1"
+                onclick="selectPlaceSuggestion('${type}', ${idx})"
+                class="w-full text-left px-2.5 py-2 hover:bg-emerald-50 flex items-center justify-between gap-2 transition">
+                <div class="flex items-center gap-2 min-w-0">
+                  <span class="text-sm flex-shrink-0">📍</span>
+                  <div class="min-w-0">
+                    <div class="text-xs font-semibold text-slate-800 truncate">${escapeHtml(p.name)}</div>
+                    <div class="text-[10px] text-slate-500 truncate">${escapeHtml(p.subtitle)}</div>
+                  </div>
+                </div>
+                <span class="text-[10px] font-medium px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 flex-shrink-0">Place</span>
+              </button>
+            `;
+          });
+        } else if (!isSearchingPlaces && matchedStops.length === 0) {
+          html += `<div class="px-3 py-2.5 text-xs text-slate-400 italic">No matching stops or places found. Try picking on the map!</div>`;
+        }
+      }
+
+      if (!html) {
+        box.classList.add('hidden');
+        return;
+      }
+      box.innerHTML = html;
+      box.classList.remove('hidden');
+    }
+
+    function openSuggestions(type) {
+      const other = (type === 'origin') ? 'destination' : 'origin';
+      closeSuggestions(other);
+      renderSuggestions(type, false);
+    }
+
+    function closeSuggestions(type) {
+      const box = document.getElementById(type === 'origin' ? 'origin-suggestions' : 'dest-suggestions');
+      if (box) box.classList.add('hidden');
+      activeSuggestionIdx[type] = -1;
+    }
+
+    function onSearchInput(type) {
+      const isOrigin = (type === 'origin');
+      const inputEl = document.getElementById(isOrigin ? 'origin-filter' : 'dest-filter');
+      const clearBtn = document.getElementById(isOrigin ? 'origin-clear-btn' : 'dest-clear-btn');
+      const query = (inputEl?.value || '').trim();
+
+      if (clearBtn) clearBtn.classList.toggle('hidden', !query);
+      filterStopSelect(type);
+
+      if (searchTimers[type]) clearTimeout(searchTimers[type]);
+      if (query.length < 2) {
+        placeResultsCache[type] = [];
+        renderSuggestions(type, false);
+        return;
+      }
+
+      renderSuggestions(type, true);
+      const seq = ++searchReqSeq[type];
+      searchTimers[type] = setTimeout(async () => {
+        const places = await fetchRelatedPlaces(query);
+        if (seq !== searchReqSeq[type]) return;
+        placeResultsCache[type] = places;
+        renderSuggestions(type, false);
+      }, 280);
+    }
+
+    function onSearchKeydown(e, type) {
+      const box = document.getElementById(type === 'origin' ? 'origin-suggestions' : 'dest-suggestions');
+      if (!box || box.classList.contains('hidden')) return;
+      const items = Array.from(box.querySelectorAll('[data-suggestion-item="1"]'));
+      if (!items.length) return;
+
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        activeSuggestionIdx[type] = (activeSuggestionIdx[type] + 1) % items.length;
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        activeSuggestionIdx[type] = (activeSuggestionIdx[type] - 1 + items.length) % items.length;
+      } else if (e.key === 'Enter') {
+        if (activeSuggestionIdx[type] >= 0 && items[activeSuggestionIdx[type]]) {
+          e.preventDefault();
+          items[activeSuggestionIdx[type]].click();
+        } else if (items[0]) {
+          e.preventDefault();
+          items[0].click();
+        }
+        return;
+      } else if (e.key === 'Escape') {
+        closeSuggestions(type);
+        return;
+      } else {
+        return;
+      }
+
+      items.forEach((btn, i) => {
+        btn.classList.toggle('bg-blue-50', i === activeSuggestionIdx[type]);
+      });
+      items[activeSuggestionIdx[type]]?.scrollIntoView({ block: 'nearest' });
+    }
+
+    function selectStopSuggestion(type, stopId) {
+      closeSuggestions(type);
+      clearCustomPoint(type);
+      filterStopSelect(type, stopId);
+      syncFilterFromSelect(type);
+      renderPreviewMarkers();
+      if ((customOriginPoint || document.getElementById('origin-select').value) &&
+        (customDestPoint || document.getElementById('dest-select').value)) {
+        planTrip();
+      }
+    }
+
+    function selectPlaceSuggestion(type, placeIdx) {
+      const place = placeResultsCache[type]?.[placeIdx];
+      if (!place) return;
+      closeSuggestions(type);
+      setCustomPoint(type, { name: place.name, lat: place.lat, lon: place.lon });
+    }
+
+    function clearSearchInput(type) {
+      const isOrigin = (type === 'origin');
+      const inputEl = document.getElementById(isOrigin ? 'origin-filter' : 'dest-filter');
+      const clearBtn = document.getElementById(isOrigin ? 'origin-clear-btn' : 'dest-clear-btn');
+      const selectEl = document.getElementById(isOrigin ? 'origin-select' : 'dest-select');
+      if (inputEl) inputEl.value = '';
+      if (clearBtn) clearBtn.classList.add('hidden');
+      if (selectEl) selectEl.value = '';
+      clearCustomPoint(type);
+      placeResultsCache[type] = [];
+      filterStopSelect(type, '');
+      renderPreviewMarkers();
+      inputEl?.focus();
+      renderSuggestions(type, false);
+    }
+
+    document.addEventListener('click', (e) => {
+      const origWrap = document.getElementById('origin-filter')?.parentElement;
+      const destWrap = document.getElementById('dest-filter')?.parentElement;
+      if (origWrap && !origWrap.contains(e.target)) closeSuggestions('origin');
+      if (destWrap && !destWrap.contains(e.target)) closeSuggestions('destination');
+    });
+
+    function filterStopSelect(type, preserveId = null) {
+      const isOrigin = (type === 'origin');
+      const inputEl = document.getElementById(isOrigin ? 'origin-filter' : 'dest-filter');
+      const selectEl = document.getElementById(isOrigin ? 'origin-select' : 'dest-select');
+      const currentVal = preserveId !== null ? preserveId : selectEl.value;
+      const query = (inputEl?.value || '').trim().toLowerCase();
+
+      const placeholder = 'Or choose from stop list...';
+      selectEl.innerHTML = '';
+      selectEl.add(new Option(placeholder, ''));
+
+      const matches = query
+        ? stopsData.filter(s => s.name.toLowerCase().includes(query) || s.agency.toLowerCase().includes(query))
+        : stopsData;
+
+      // Cap unfiltered list to keep dropdown snappy, always ensuring selected stop is included
+      const limit = query ? 250 : 200;
+      const shownIds = new Set();
+      if (currentVal) {
+        const cur = stopsData.find(s => s.id === currentVal);
+        if (cur) {
+          selectEl.add(new Option(`${cur.name} (${cur.agency})`, cur.id));
+          shownIds.add(cur.id);
+        }
+      }
+      let added = 0;
+      for (const s of matches) {
+        if (shownIds.has(s.id)) continue;
+        selectEl.add(new Option(`${s.name} (${s.agency})`, s.id));
+        shownIds.add(s.id);
+        added++;
+        if (added >= limit) break;
+      }
+      if (matches.length > limit) {
+        const hint = new Option(`... ${matches.length - limit} more — type above to filter`, '');
+        hint.disabled = true;
+        selectEl.add(hint);
+      }
+      if (currentVal) selectEl.value = currentVal;
+    }
+
     async function loadTransitNetwork() {
       try {
         const res = await fetch('/api/transit/network-graph');
         const data = await res.json();
-        stopsData = data.stops;
-
-        const origSelect = document.getElementById('origin-select');
-        const destSelect = document.getElementById('dest-select');
-
-        stopsData.sort((a, b) => a.name.localeCompare(b.name)).forEach(s => {
-          origSelect.add(new Option(`${s.name} (${s.agency})`, s.id));
-          destSelect.add(new Option(`${s.name} (${s.agency})`, s.id));
+        const agencyRank = { KMRL: 0, KWML: 1, FeederBus: 2, 'Kochi city boat': 3 };
+        stopsData = (data.stops || []).sort((a, b) => {
+          const ra = agencyRank[a.agency] ?? 4;
+          const rb = agencyRank[b.agency] ?? 4;
+          return ra !== rb ? ra - rb : a.name.localeCompare(b.name);
         });
+
+        filterStopSelect('origin');
+        filterStopSelect('destination');
+
+        const wmStopsCount = stopsData.filter(s => s.mode === 'water_metro').length;
+        const wmRoutesCount = (data.routes || []).filter(r => r.mode === 'water_metro').length;
+        const wmBadge = document.getElementById('wm-network-count');
+        if (wmBadge) wmBadge.innerText = `${wmStopsCount} Jetties • ${wmRoutesCount} Routes`;
+
+        const boatStopsCount = stopsData.filter(s => s.mode === 'city_boat').length;
+        const boatRoutesCount = (data.routes || []).filter(r => r.mode === 'city_boat').length;
+        const boatRow = document.getElementById('boat-network-row');
+        const boatBadge = document.getElementById('boat-network-count');
+        if (boatRow && boatStopsCount > 0) {
+          boatRow.classList.remove('hidden');
+          if (boatBadge) boatBadge.innerText = `${boatStopsCount} Jetties • ${boatRoutesCount} Routes`;
+        }
+
+        const busStopsCount = stopsData.filter(s => s.mode === 'bus').length;
+        const busRoutesCount = (data.routes || []).filter(r => r.mode === 'bus').length;
+        const busBadge = document.getElementById('bus-network-count');
+        if (busBadge) busBadge.innerText = `${busStopsCount} Stops • ${busRoutesCount} Routes`;
 
         // Keep map completely clean on initial load (no lines, no icons, no dots)
         networkLayerGroup.clearLayers();
+        loadAnalytics();
 
       } catch (err) { console.error("Failed to load transit network:", err); }
     }
@@ -482,10 +1392,12 @@
       map.closePopup();
       if (type === 'origin') {
         clearCustomPoint('origin');
-        document.getElementById('origin-select').value = stopId;
+        filterStopSelect('origin', stopId);
+        syncFilterFromSelect('origin');
       } else {
         clearCustomPoint('destination');
-        document.getElementById('dest-select').value = stopId;
+        filterStopSelect('destination', stopId);
+        syncFilterFromSelect('destination');
       }
       planTrip();
     }
@@ -493,9 +1405,44 @@
     function setTrip(orig, dest) {
       clearCustomPoint('origin');
       clearCustomPoint('destination');
-      document.getElementById('origin-select').value = orig;
-      document.getElementById('dest-select').value = dest;
+      filterStopSelect('origin', orig);
+      filterStopSelect('destination', dest);
+      syncFilterFromSelect('origin');
+      syncFilterFromSelect('destination');
       planTrip();
+    }
+
+    let departNowMode = true;
+
+    function updateDepartNowBtnUI() {
+      const btn = document.getElementById('depart-now-btn');
+      if (!btn) return;
+      if (departNowMode) {
+        btn.className = 'px-2.5 py-1.5 rounded-lg text-xs font-bold bg-blue-600 text-white shadow-xs transition';
+      } else {
+        btn.className = 'px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-200 text-slate-700 hover:bg-slate-300 transition';
+      }
+    }
+
+    function setDepartureNow() {
+      departNowMode = true;
+      const input = document.getElementById('departure-time-input');
+      if (input) input.value = '';
+      updateDepartNowBtnUI();
+      if ((customOriginPoint || document.getElementById('origin-select').value) &&
+        (customDestPoint || document.getElementById('dest-select').value)) {
+        planTrip();
+      }
+    }
+
+    function onDepartureTimeChange() {
+      const input = document.getElementById('departure-time-input');
+      departNowMode = !(input && input.value);
+      updateDepartNowBtnUI();
+      if ((customOriginPoint || document.getElementById('origin-select').value) &&
+        (customDestPoint || document.getElementById('dest-select').value)) {
+        planTrip();
+      }
     }
 
     async function planTrip() {
@@ -503,6 +1450,10 @@
       const destId = document.getElementById('dest-select').value;
 
       const payload = { preference: activePreference };
+      const depInputVal = document.getElementById('departure-time-input')?.value;
+      if (!departNowMode && depInputVal) {
+        payload.departure_time = depInputVal;
+      }
       if (customOriginPoint) {
         payload.origin_lat = customOriginPoint.lat;
         payload.origin_lon = customOriginPoint.lon;
@@ -549,6 +1500,7 @@
     let selectedOptionIndex = 0;
 
     function displayRouteResult(data) {
+      stopNavigation();
       document.getElementById('route-result').classList.remove('hidden');
       currentRouteOptions = (data.options && data.options.length > 0) ? data.options : [data];
       document.getElementById('route-count-badge').innerText = `${currentRouteOptions.length} option${currentRouteOptions.length > 1 ? 's' : ''}`;
@@ -566,7 +1518,8 @@
     const LEG_MODE_CONFIG = {
       metro: { bg: 'bg-blue-600', text: 'text-blue-700', label: 'Blue Line (Metro)', icon: '🚆', border: 'border-blue-200' },
       water_metro: { bg: 'bg-teal-600', text: 'text-teal-700', label: 'Teal Line (Water Metro)', icon: '🚤', border: 'border-teal-200' },
-      bus: { bg: 'bg-orange-500', text: 'text-orange-700', label: 'Orange Line (Feeder Bus)', icon: '🚌', border: 'border-orange-200' },
+      city_boat: { bg: 'bg-cyan-600', text: 'text-cyan-700', label: 'Cyan Line (City Boat)', icon: '⛵', border: 'border-cyan-200' },
+      bus: { bg: 'bg-orange-500', text: 'text-orange-700', label: 'Orange Line (Bus / Feeder)', icon: '🚌', border: 'border-orange-200' },
       walk: { bg: 'bg-slate-500', text: 'text-slate-600', label: 'Dotted Line (Walk)', icon: '🚶', border: 'border-slate-200' }
     };
 
@@ -581,6 +1534,11 @@
 
         const legsHtml = opt.legs.map(leg => {
           const cfg = LEG_MODE_CONFIG[leg.mode] || LEG_MODE_CONFIG.walk;
+          const schedHtml = leg.departure_time ? `
+              <div class="flex items-center justify-between text-[10px] pl-1 text-slate-500">
+                <span>🕒 ${leg.departure_time} → ${leg.arrival_time}</span>
+                <span class="${leg.wait_min > 0 ? 'text-amber-700 font-semibold' : 'text-slate-400'}">${leg.wait_min > 0 ? `Wait ${leg.wait_min}m` : (leg.schedule_note || '')}</span>
+              </div>` : '';
           return `
             <div class="p-2 bg-white rounded-lg border border-slate-200 flex flex-col gap-1 shadow-xs">
               <div class="flex items-center justify-between text-[11px]">
@@ -593,19 +1551,42 @@
               <div class="text-slate-800 font-medium text-xs pl-1">
                 ${leg.instruction}
               </div>
+              ${schedHtml}
             </div>
           `;
         }).join('');
 
+        const modePillsHtml = (opt.modes || []).map(m => {
+          const mInfo = {
+            metro: '🚆 Metro',
+            water_metro: '🚤 Water Metro',
+            city_boat: '⛵ City Boat',
+            bus: '🚌 Bus',
+            walk: '🚶 Walk'
+          }[m] || m;
+          return `<span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 font-medium border border-slate-200">${mInfo}</span>`;
+        }).join('');
+
+        const schedSummaryHtml = opt.departure_time ? `
+          <div class="flex items-center justify-between text-[10px] px-2 py-1 rounded-md bg-slate-100/80 border border-slate-200 text-slate-700 font-medium">
+            <span>🕒 <b>${opt.departure_time}</b> → <b>${opt.arrival_time}</b></span>
+            <span>${opt.total_wait_min > 0 ? `⏳ ${opt.total_wait_min}m wait` : 'Ready now'}</span>
+          </div>` : '';
+
         card.innerHTML = `
           <div onclick="selectOption(${idx})" class="cursor-pointer space-y-2">
-            <div class="flex items-center justify-between">
-              <span class="text-xs font-bold text-slate-800">${opt.title || `Option ${idx + 1}`}</span>
-              <div class="text-right">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <span class="text-xs font-bold text-slate-800 block">${opt.title || `Option ${idx + 1}`}</span>
+                ${opt.description ? `<span class="text-[10px] text-slate-500 block">${opt.description}</span>` : ''}
+                <div class="flex flex-wrap gap-1 mt-1">${modePillsHtml}</div>
+              </div>
+              <div class="text-right flex-shrink-0">
                 <span class="text-xs font-bold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">₹${opt.total_fare}</span>
                 <span class="text-[10px] text-emerald-600 block mt-0.5 font-semibold">🌱 ${co2Val}kg CO₂</span>
               </div>
             </div>
+            ${schedSummaryHtml}
             <div class="grid grid-cols-3 gap-1 text-center text-xs pt-1">
               <div class="bg-white/80 p-1 rounded-lg border border-slate-200"><span class="text-slate-400 block text-[9px]">TIME</span><span class="font-bold text-slate-800 text-xs">${opt.total_duration_min}m</span></div>
               <div class="bg-white/80 p-1 rounded-lg border border-slate-200"><span class="text-slate-400 block text-[9px]">DIST</span><span class="font-bold text-slate-800 text-xs">${opt.total_distance_km}km</span></div>
@@ -615,6 +1596,10 @@
           <div class="space-y-1.5 mt-2.5 pt-2.5 border-t border-dashed border-slate-200 text-xs">
             ${legsHtml}
           </div>
+          <button type="button" onclick="event.stopPropagation(); startNavigation(${idx})"
+            class="mt-3 w-full py-2 px-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-lg shadow-sm flex items-center justify-center gap-1.5 transition">
+            <span>🧭</span> <span>Start Live Navigation</span>
+          </button>
         `;
         container.appendChild(card);
       });
@@ -624,8 +1609,16 @@
       selectedOptionIndex = idx;
       const data = currentRouteOptions[idx];
       if (!data) return;
+      renderOptionCards();
+
+      const co2Val = data.co2_saved_kg || (data.total_distance_km * 0.12).toFixed(2);
+      const kochi1Val = data.kochi1_card_fare || Math.round(data.total_fare * 0.8);
+      document.getElementById('co2-saved-val').innerText = `${co2Val} kg CO₂`;
+      document.getElementById('kochi1-fare-val').innerText = `₹${kochi1Val}`;
+      renderTripAnalytics();
 
       if (activeRouteLayer) map.removeLayer(activeRouteLayer);
+      if (previewMarkersLayer) previewMarkersLayer.clearLayers();
       activeRouteLayer = L.layerGroup().addTo(map);
 
       // Draw continuous mode-colored polylines for each transit mode leg
@@ -635,6 +1628,7 @@
           const modeColors = {
             metro: '#1d4ed8',        // Blue for Metro
             water_metro: '#0d9488',  // Teal for Water Metro
+            city_boat: '#0891b2',    // Cyan for Kochi City Boat / Ferry
             bus: '#ea580c',          // Orange for Feeder Bus
             walk: '#64748b'          // Slate for Walk Transfer
           };
@@ -672,15 +1666,942 @@
         const icon = L.divIcon({ html: `<div style="background:#dc2626;color:white;border-radius:50%;border:2px solid white;width:34px;height:34px;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 10px rgba(0,0,0,0.3);font-size:16px;">🏁</div>`, iconSize: [34, 34], iconAnchor: [17, 17] });
         L.marker([data.destination.lat, data.destination.lon], { icon }).addTo(activeRouteLayer).bindPopup(`<b>End: ${data.destination.name}</b>`);
       }
+
+      if (liveVehiclesEnabled) {
+        restartLiveStream();
+      }
+      if (userGpsCoords) {
+        updateLiveGpsBanner();
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // Live Transit Vehicle Tracking (WebSocket + HTTP Polling Fallback)
+    // -------------------------------------------------------------------------
+    function getActiveRouteIdsParam() {
+      if (!liveScopeRouteOnly) return '';
+      const opt = currentRouteOptions[selectedOptionIndex];
+      if (!opt?.legs) return '';
+      const rids = [...new Set(opt.legs.map(l => l.route_id).filter(Boolean))];
+      return rids.join(',');
+    }
+
+    function toggleLiveVehicles() {
+      liveVehiclesEnabled = !liveVehiclesEnabled;
+      const btn = document.getElementById('btn-live-vehicles');
+      const dot = document.getElementById('live-dot');
+      const badge = document.getElementById('live-count-badge');
+      const scopeBtn = document.getElementById('btn-live-scope');
+
+      if (liveVehiclesEnabled) {
+        // Default to route-only if a route is currently planned
+        const opt = currentRouteOptions[selectedOptionIndex];
+        liveScopeRouteOnly = Boolean(opt?.legs?.some(l => l.route_id));
+        updateLiveScopeButton();
+
+        btn.className = 'px-2.5 py-1 rounded-lg font-semibold bg-emerald-600 text-white flex items-center gap-1.5 transition';
+        dot.className = 'w-2 h-2 rounded-full bg-white animate-ping';
+        badge.classList.remove('hidden');
+        scopeBtn.classList.remove('hidden');
+        restartLiveStream();
+      } else {
+        stopLiveStream();
+        btn.className = 'px-2.5 py-1 rounded-lg font-semibold text-slate-700 hover:bg-slate-100 flex items-center gap-1.5 transition';
+        dot.className = 'w-2 h-2 rounded-full bg-slate-400';
+        badge.classList.add('hidden');
+        scopeBtn.classList.add('hidden');
+      }
+    }
+
+    function updateLiveScopeButton() {
+      const scopeBtn = document.getElementById('btn-live-scope');
+      if (!scopeBtn) return;
+      scopeBtn.innerText = liveScopeRouteOnly ? 'Route Only' : 'All Active';
+    }
+
+    function toggleLiveScope() {
+      liveScopeRouteOnly = !liveScopeRouteOnly;
+      updateLiveScopeButton();
+      if (liveVehiclesEnabled) restartLiveStream();
+    }
+
+    function stopLiveStream() {
+      if (liveWs) {
+        try { liveWs.close(); } catch (e) { }
+        liveWs = null;
+      }
+      if (livePollTimer) {
+        clearInterval(livePollTimer);
+        livePollTimer = null;
+      }
+      if (liveVehiclesLayer) liveVehiclesLayer.clearLayers();
+      for (const k of Object.keys(vehicleMarkersMap)) delete vehicleMarkersMap[k];
+    }
+
+    function restartLiveStream() {
+      stopLiveStream();
+      if (!liveVehiclesEnabled) return;
+
+      const rids = getActiveRouteIdsParam();
+      const qs = rids ? `?route_ids=${encodeURIComponent(rids)}&limit=60` : '?limit=35';
+
+      // Initial instant HTTP fetch so markers appear with zero delay
+      fetchLiveVehiclesOnce(qs);
+
+      const wsProto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const wsUrl = `${wsProto}//${window.location.host}/api/tracking/ws${qs}`;
+      try {
+        liveWs = new WebSocket(wsUrl);
+        liveWs.onmessage = (evt) => {
+          const msg = JSON.parse(evt.data);
+          if (msg && Array.isArray(msg.vehicles)) {
+            renderLiveVehicles(msg.vehicles);
+          }
+        };
+        liveWs.onerror = () => {
+          startHttpPollingFallback(qs);
+        };
+        liveWs.onclose = () => {
+          if (liveVehiclesEnabled && !livePollTimer) {
+            startHttpPollingFallback(qs);
+          }
+        };
+      } catch (e) {
+        startHttpPollingFallback(qs);
+      }
+    }
+
+    function startHttpPollingFallback(qs) {
+      if (livePollTimer || !liveVehiclesEnabled) return;
+      livePollTimer = setInterval(() => fetchLiveVehiclesOnce(qs), 3000);
+    }
+
+    async function fetchLiveVehiclesOnce(qs) {
+      try {
+        const res = await fetch(`/api/tracking/vehicles${qs}`);
+        if (!res.ok) return;
+        const data = await res.json();
+        if (Array.isArray(data.vehicles)) renderLiveVehicles(data.vehicles);
+      } catch (e) { }
+    }
+
+    function renderLiveVehicles(vehicles) {
+      if (!liveVehiclesLayer || !liveVehiclesEnabled) return;
+      const badge = document.getElementById('live-count-badge');
+      if (badge) badge.innerText = String(vehicles.length);
+
+      const seenIds = new Set();
+      const modeIcon = { metro: '🚆', water_metro: '🚤', city_boat: '⛵', bus: '🚌' };
+      const modeBg = { metro: '#1d4ed8', water_metro: '#0d9488', city_boat: '#0891b2', bus: '#ea580c' };
+
+      for (const v of vehicles) {
+        seenIds.add(v.vehicle_id);
+        const iconEmoji = modeIcon[v.mode] || '🚌';
+        const bg = modeBg[v.mode] || '#2563eb';
+        const srcBadge = v.source === 'live_gps' ? '🟢 Live GPS' : '📡 Live Schedule';
+        const popupHtml = `
+          <div style="font-family:sans-serif;min-width:185px;">
+            <div style="font-weight:700;font-size:12px;color:#0f172a;">${iconEmoji} ${escapeHtml(v.route_name)}</div>
+            <div style="font-size:10px;color:#64748b;margin-bottom:4px;">${escapeHtml(v.agency)} • ${srcBadge}</div>
+            <div style="font-size:11px;color:#334155;"><b>Next:</b> ${escapeHtml(v.to_stop)} (~${v.eta_min} min)</div>
+            <div style="font-size:11px;color:#334155;"><b>Speed:</b> ${v.speed_kmh} km/h</div>
+          </div>
+        `;
+
+        if (vehicleMarkersMap[v.vehicle_id]) {
+          const m = vehicleMarkersMap[v.vehicle_id];
+          m.setLatLng([v.lat, v.lon]);
+          m.setPopupContent(popupHtml);
+        } else {
+          const icon = L.divIcon({
+            className: '',
+            html: `<div style="background:${bg};color:white;border-radius:50%;border:2px solid white;width:26px;height:26px;display:flex;align-items:center;justify-content:center;box-shadow:0 3px 8px rgba(0,0,0,0.35);font-size:13px;">${iconEmoji}</div>`,
+            iconSize: [26, 26],
+            iconAnchor: [13, 13]
+          });
+          const marker = L.marker([v.lat, v.lon], { icon }).addTo(liveVehiclesLayer).bindPopup(popupHtml);
+          vehicleMarkersMap[v.vehicle_id] = marker;
+        }
+      }
+
+      for (const id of Object.keys(vehicleMarkersMap)) {
+        if (!seenIds.has(id)) {
+          liveVehiclesLayer.removeLayer(vehicleMarkersMap[id]);
+          delete vehicleMarkersMap[id];
+        }
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // Live User GPS Location Tracking
+    // -------------------------------------------------------------------------
+    function formatGeolocationError(err) {
+      if (!err) return 'Unable to retrieve your location.';
+      if (err.code === 1 || err.code === err.PERMISSION_DENIED) {
+        return 'Location permission denied. Please allow location access in your browser settings and try again.';
+      }
+      if (err.code === 2 || err.code === err.POSITION_UNAVAILABLE) {
+        return 'Location unavailable. Please check your device GPS or network connection.';
+      }
+      if (err.code === 3 || err.code === err.TIMEOUT) {
+        return 'Location request timed out. Please try again.';
+      }
+      return err.message || 'Unable to retrieve your location.';
+    }
+
+    function showGpsFeedback(message, tone = 'info') {
+      const box = document.getElementById('gps-feedback-box');
+      const txt = document.getElementById('gps-feedback-text');
+      if (!box || !txt) return;
+      const styles = {
+        info: 'mt-1.5 p-2 rounded-lg border text-[11px] flex items-center justify-between gap-2 bg-sky-50 border-sky-200 text-sky-900',
+        success: 'mt-1.5 p-2 rounded-lg border text-[11px] flex items-center justify-between gap-2 bg-emerald-50 border-emerald-200 text-emerald-900',
+        error: 'mt-1.5 p-2 rounded-lg border text-[11px] flex items-center justify-between gap-2 bg-rose-50 border-rose-200 text-rose-900'
+      };
+      box.className = styles[tone] || styles.info;
+      txt.innerText = message;
+    }
+
+    function hideGpsFeedback() {
+      document.getElementById('gps-feedback-box')?.classList.add('hidden');
+    }
+
+    function formatGpsCoordsLine(posObj) {
+      if (!posObj) return '';
+      const acc = posObj.accuracy ? ` • ±${Math.round(posObj.accuracy)}m` : '';
+      const ts = posObj.timestamp ? ` • ${new Date(posObj.timestamp).toLocaleTimeString()}` : '';
+      return `${posObj.lat.toFixed(5)}, ${posObj.lon.toFixed(5)}${acc}${ts}`;
+    }
+
+    function updateUserGpsMarker(lat, lon, accuracy, timestamp = Date.now()) {
+      if (!userGpsLayer) return;
+      const popupHtml = `<b>You are here</b><br/><span style="font-family:monospace;font-size:11px;">${lat.toFixed(5)}, ${lon.toFixed(5)}</span><br/><span style="font-size:10px;color:#64748b;">Accuracy: ±${Math.round(accuracy || 0)}m • ${new Date(timestamp).toLocaleTimeString()}</span>`;
+      if (!userGpsMarker) {
+        const dotIcon = L.divIcon({
+          className: '',
+          html: `<div style="position:relative;width:22px;height:22px;display:flex;align-items:center;justify-content:center;"><div style="position:absolute;width:22px;height:22px;border-radius:50%;background:rgba(37,99,235,0.28);animation:ping 1.5s infinite;"></div><div style="width:14px;height:14px;border-radius:50%;background:#2563eb;border:3px solid white;box-shadow:0 2px 6px rgba(0,0,0,0.35);"></div></div>`,
+          iconSize: [22, 22],
+          iconAnchor: [11, 11]
+        });
+        userGpsMarker = L.marker([lat, lon], { icon: dotIcon }).addTo(userGpsLayer).bindPopup(popupHtml);
+        userGpsCircle = L.circle([lat, lon], { radius: Math.min(accuracy || 30, 150), color: '#2563eb', fillColor: '#60a5fa', fillOpacity: 0.16, weight: 1 }).addTo(userGpsLayer);
+      } else {
+        userGpsMarker.setLatLng([lat, lon]);
+        userGpsMarker.setPopupContent(popupHtml);
+        userGpsCircle.setLatLng([lat, lon]);
+        userGpsCircle.setRadius(Math.min(accuracy || 30, 150));
+      }
+    }
+
+    async function useMyLocationAsOrigin() {
+      closeSuggestions('origin');
+      const btn = document.getElementById('btn-my-loc-orig');
+      if (!navigator.geolocation) {
+        showGpsFeedback('Geolocation is not supported by your browser.', 'error');
+        return;
+      }
+
+      if (btn) {
+        btn.disabled = true;
+        btn.innerText = '📡 Retrieving GPS...';
+      }
+      showGpsFeedback('📡 Requesting location permission & GPS fix...', 'info');
+
+      navigator.geolocation.getCurrentPosition(
+        async (pos) => {
+          const { latitude: lat, longitude: lon, accuracy } = pos.coords;
+          const timestamp = pos.timestamp || Date.now();
+          userGpsCoords = { lat, lon, accuracy, timestamp };
+          updateUserGpsMarker(lat, lon, accuracy, timestamp);
+          map.setView([lat, lon], Math.max(map.getZoom(), 15));
+          showGpsFeedback(`📍 ${formatGpsCoordsLine(userGpsCoords)}`, 'success');
+
+          const info = await reverseGeocodeDetailed(lat, lon);
+          setCustomPoint('origin', { name: info.fullName || 'My Current Location', lat, lon });
+          if (btn) {
+            btn.disabled = false;
+            btn.innerText = '📍 Use My Current Location';
+          }
+        },
+        (err) => {
+          if (btn) {
+            btn.disabled = false;
+            btn.innerText = '📍 Use My Current Location';
+          }
+          showGpsFeedback(formatGeolocationError(err), 'error');
+        },
+        { enableHighAccuracy: true, maximumAge: 5000, timeout: 10000 }
+      );
+    }
+
+    function stopUserGpsTracking() {
+      if (gpsWatchId !== null) {
+        navigator.geolocation.clearWatch(gpsWatchId);
+        gpsWatchId = null;
+      }
+      userGpsCoords = null;
+      userGpsMarker = null;
+      userGpsCircle = null;
+      if (userGpsLayer) userGpsLayer.clearLayers();
+
+      const btn = document.getElementById('btn-user-gps');
+      const statusPill = document.getElementById('live-gps-status');
+      if (btn) {
+        btn.className = 'px-2.5 py-1 rounded-lg font-semibold text-slate-700 hover:bg-blue-50 flex items-center gap-1 transition';
+        btn.innerText = '📍 Start Live Tracking';
+      }
+      if (statusPill) statusPill.classList.add('hidden');
+    }
+
+    function toggleUserGps() {
+      if (gpsWatchId !== null) {
+        stopUserGpsTracking();
+        return;
+      }
+
+      const btn = document.getElementById('btn-user-gps');
+      const statusPill = document.getElementById('live-gps-status');
+      const indicator = document.getElementById('live-gps-indicator');
+
+      if (!navigator.geolocation) {
+        showGpsFeedback('Geolocation is not supported by this browser.', 'error');
+        return;
+      }
+
+      btn.className = 'px-2.5 py-1 rounded-lg font-semibold bg-blue-600 text-white flex items-center gap-1 transition';
+      btn.innerText = '📡 Retrieving GPS...';
+      statusPill.classList.remove('hidden');
+      if (indicator) indicator.className = 'w-2.5 h-2.5 rounded-full bg-sky-400 animate-ping flex-shrink-0';
+      document.getElementById('live-gps-title').innerText = 'Starting Live Tracking...';
+      document.getElementById('live-gps-sub').innerText = 'Waiting for GPS coordinates...';
+      document.getElementById('live-gps-coords').innerText = '';
+
+      let centeredOnce = false;
+      const onPosition = (pos) => {
+        const { latitude: lat, longitude: lon, accuracy } = pos.coords;
+        const timestamp = pos.timestamp || Date.now();
+        userGpsCoords = { lat, lon, accuracy, timestamp };
+        btn.className = 'px-2.5 py-1 rounded-lg font-semibold bg-rose-600 hover:bg-rose-700 text-white flex items-center gap-1 transition';
+        btn.innerText = '⏹ Stop Tracking';
+        if (indicator) indicator.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse flex-shrink-0';
+
+        updateUserGpsMarker(lat, lon, accuracy, timestamp);
+        if (!centeredOnce) {
+          map.setView([lat, lon], Math.max(map.getZoom(), 15));
+          centeredOnce = true;
+        }
+        updateLiveGpsBanner();
+      };
+
+      const onError = (err) => {
+        const msg = formatGeolocationError(err);
+        if (indicator) indicator.className = 'w-2.5 h-2.5 rounded-full bg-rose-500 flex-shrink-0';
+        document.getElementById('live-gps-title').innerText = 'Location Error';
+        document.getElementById('live-gps-sub').innerText = msg;
+        document.getElementById('live-gps-coords').innerText = '';
+        btn.className = 'px-2.5 py-1 rounded-lg font-semibold bg-amber-500 text-slate-950 flex items-center gap-1 transition';
+        btn.innerText = '📍 Retry Live Tracking';
+        showGpsFeedback(msg, 'error');
+      };
+
+      // Fetch initial GPS fix with getCurrentPosition, then continuously track with watchPosition
+      navigator.geolocation.getCurrentPosition(onPosition, () => {}, {
+        enableHighAccuracy: true,
+        maximumAge: 5000,
+        timeout: 10000
+      });
+
+      gpsWatchId = navigator.geolocation.watchPosition(onPosition, onError, {
+        enableHighAccuracy: true,
+        maximumAge: 5000,
+        timeout: 10000
+      });
+    }
+
+    function updateLiveGpsBanner() {
+      if (!userGpsCoords) return;
+      const titleEl = document.getElementById('live-gps-title');
+      const subEl = document.getElementById('live-gps-sub');
+      const coordsEl = document.getElementById('live-gps-coords');
+      const { lat, lon } = userGpsCoords;
+      const nearest = findNearestLoadedStop(lat, lon);
+      const opt = currentRouteOptions[selectedOptionIndex];
+
+      if (coordsEl) coordsEl.innerText = formatGpsCoordsLine(userGpsCoords);
+
+      if (opt?.legs?.length) {
+        let closestStop = null;
+        let minKm = Infinity;
+        for (const leg of opt.legs) {
+          for (const pt of [leg.from_stop, leg.to_stop]) {
+            if (!pt?.lat) continue;
+            const d = haversineKmClient(lat, lon, pt.lat, pt.lon);
+            if (d < minKm) {
+              minKm = d;
+              closestStop = pt.name;
+            }
+          }
+        }
+        const meters = Math.round(minKm * 1000);
+        titleEl.innerText = meters <= 200 ? `Approaching ${closestStop}` : `Next on route: ${closestStop}`;
+        subEl.innerText = `${meters}m away from your current GPS`;
+      } else if (nearest) {
+        titleEl.innerText = `Near ${nearest.stop.name}`;
+        subEl.innerText = `${Math.round(nearest.distKm * 1000)}m to nearest stop (${nearest.stop.agency})`;
+      } else {
+        titleEl.innerText = 'Live GPS Tracking Active';
+        subEl.innerText = 'Position updating automatically';
+      }
+    }
+
+    window.addEventListener('beforeunload', () => {
+      stopUserGpsTracking();
+      if (navGpsWatchId !== null) {
+        navigator.geolocation.clearWatch(navGpsWatchId);
+        navGpsWatchId = null;
+      }
+    });
+
+    async function useCurrentLocationAsStart() {
+      if (!userGpsCoords) return;
+      const { lat, lon } = userGpsCoords;
+      const info = await reverseGeocodeDetailed(lat, lon);
+      setCustomPoint('origin', { name: info.fullName, lat, lon });
+    }
+
+    // -------------------------------------------------------------------------
+    // Google Maps-Style Live Turn-by-Turn Route Navigation
+    // -------------------------------------------------------------------------
+    let navActive = false;
+    let navFollowCamera = true;
+    let navRoute = null;
+    let navPathPoints = []; // [{ lat, lon, legIdx, cumDistKm }]
+    let navTotalDistKm = 0;
+    let navLayer = null;
+    let navPassedLine = null;
+    let navMarker = null;
+    let navSimTimer = null;
+    let navSimRunning = false;
+    let navSimDistKm = 0;
+    let navGpsWatchId = null;
+
+    function computeBearingDeg(lat1, lon1, lat2, lon2) {
+      const toRad = d => (d * Math.PI) / 180;
+      const p1 = toRad(lat1), p2 = toRad(lat2);
+      const dl = toRad(lon2 - lon1);
+      const y = Math.sin(dl) * Math.cos(p2);
+      const x = Math.cos(p1) * Math.sin(p2) - Math.sin(p1) * Math.cos(p2) * Math.cos(dl);
+      return ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
+    }
+
+    function buildNavPathPoints(route) {
+      const pts = [];
+      let cumDist = 0;
+      let prevEnd = null;
+      (route.legs || []).forEach((leg, legIdx) => {
+        const geom = leg.geometry || [];
+        const seq = prevEnd && geom.length ? [prevEnd, ...geom] : [...geom];
+        seq.forEach((coord) => {
+          const [lat, lon] = coord;
+          if (pts.length > 0) {
+            const last = pts[pts.length - 1];
+            const d = haversineKmClient(last.lat, last.lon, lat, lon);
+            if (d < 0.0005) return; // skip duplicate consecutive vertex
+            cumDist += d;
+          }
+          pts.push({ lat, lon, legIdx, cumDistKm: cumDist });
+        });
+        if (seq.length) prevEnd = seq[seq.length - 1];
+      });
+      return { pts, totalDistKm: cumDist };
+    }
+
+    function startNavigation(optionIdx) {
+      selectOption(optionIdx);
+      const route = currentRouteOptions[optionIdx];
+      if (!route || !route.legs?.length) return;
+
+      stopNavigation();
+      navActive = true;
+      navFollowCamera = true;
+      navRoute = route;
+
+      const built = buildNavPathPoints(route);
+      navPathPoints = built.pts;
+      navTotalDistKm = Math.max(built.totalDistKm, 0.01);
+      navSimDistKm = 0;
+
+      if (!navLayer) navLayer = L.layerGroup().addTo(map);
+      navLayer.clearLayers();
+      navPassedLine = L.polyline([], { color: '#94a3b8', weight: 8, opacity: 0.75 }).addTo(navLayer);
+
+      document.getElementById('nav-hud-banner')?.classList.remove('hidden');
+      document.getElementById('btn-nav-recenter')?.classList.add('hidden');
+
+      const startPt = navPathPoints[0] || { lat: route.origin.lat, lon: route.origin.lon, legIdx: 0, cumDistKm: 0 };
+      const nextPt = navPathPoints[1] || startPt;
+      const initBearing = computeBearingDeg(startPt.lat, startPt.lon, nextPt.lat, nextPt.lon);
+
+      updateNavPositionOnMap(startPt.lat, startPt.lon, initBearing, 0, [startPt], 0);
+      map.setView([startPt.lat, startPt.lon], 15, { animate: true });
+
+      // Start real GPS tracking automatically if available, AND let user click Simulate Move for desktop demo
+      enableRealGpsNavigation(true);
+    }
+
+    function stopNavigation() {
+      navActive = false;
+      stopNavSimulation();
+      if (navGpsWatchId !== null) {
+        navigator.geolocation.clearWatch(navGpsWatchId);
+        navGpsWatchId = null;
+      }
+      if (navLayer) navLayer.clearLayers();
+      navPassedLine = null;
+      navMarker = null;
+      document.getElementById('nav-hud-banner')?.classList.add('hidden');
+    }
+
+    function recenterNavCamera() {
+      navFollowCamera = true;
+      document.getElementById('btn-nav-recenter')?.classList.add('hidden');
+      if (navMarker) {
+        map.setView(navMarker.getLatLng(), Math.max(map.getZoom(), 15), { animate: true });
+      }
+    }
+
+    function updateNavArrowMarker(lat, lon, bearingDeg) {
+      const html = `
+        <div style="position:relative;width:40px;height:40px;display:flex;align-items:center;justify-content:center;">
+          <div style="position:absolute;width:36px;height:36px;border-radius:50%;background:rgba(37,99,235,0.22);animation:ping 1.6s infinite;"></div>
+          <div style="width:28px;height:28px;border-radius:50%;background:#2563eb;border:3px solid #ffffff;box-shadow:0 4px 12px rgba(0,0,0,0.4);display:flex;align-items:center;justify-content:center;transform:rotate(${Math.round(bearingDeg)}deg);">
+            <span style="color:white;font-size:13px;line-height:1;font-weight:900;">▲</span>
+          </div>
+        </div>
+      `;
+      const icon = L.divIcon({ className: '', html, iconSize: [40, 40], iconAnchor: [20, 20] });
+      if (!navMarker) {
+        navMarker = L.marker([lat, lon], { icon, zIndexOffset: 1000 }).addTo(navLayer);
+      } else {
+        navMarker.setLatLng([lat, lon]);
+        navMarker.setIcon(icon);
+      }
+      if (navFollowCamera) {
+        map.panTo([lat, lon], { animate: true, duration: 0.4 });
+      }
+    }
+
+    function updateNavPositionOnMap(lat, lon, bearingDeg, legIdx, passedCoords, progressRatio) {
+      if (!navActive || !navRoute) return;
+      updateNavArrowMarker(lat, lon, bearingDeg);
+      if (navPassedLine && passedCoords) {
+        navPassedLine.setLatLngs(passedCoords);
+      }
+
+      const legs = navRoute.legs || [];
+      const curLeg = legs[Math.min(legIdx, legs.length - 1)];
+      const modeIcon = { metro: '🚆', water_metro: '🚤', city_boat: '⛵', bus: '🚌', walk: '🚶' };
+
+      const remRatio = Math.max(0, 1 - progressRatio);
+      const remKm = (navRoute.total_distance_km * remRatio).toFixed(2);
+      const remMin = Math.max(0, Math.round(navRoute.total_duration_min * remRatio));
+
+      const arrived = progressRatio >= 0.995;
+      document.getElementById('nav-step-icon').innerText = arrived ? '🏁' : (modeIcon[curLeg?.mode] || '🧭');
+      document.getElementById('nav-step-badge').innerText = arrived
+        ? 'Arrived'
+        : `Step ${Math.min(legIdx + 1, legs.length)} of ${legs.length}`;
+      document.getElementById('nav-eta-badge').innerText = arrived ? '0 min • 0 km' : `${remMin} min • ${remKm} km`;
+      document.getElementById('nav-instruction').innerText = arrived
+        ? `You have arrived at ${navRoute.destination?.name || 'your destination'}!`
+        : (curLeg?.instruction || 'Follow highlighted route');
+      document.getElementById('nav-next-stop').innerText = arrived
+        ? 'Trip complete!'
+        : `Next stop: ${curLeg?.to_stop?.name || '--'} (${curLeg?.duration_min || '--'} min leg)`;
+    }
+
+    function toggleNavSimulation() {
+      if (navSimRunning) {
+        stopNavSimulation();
+      } else {
+        startNavSimulation();
+      }
+    }
+
+    function startNavSimulation() {
+      if (!navActive || !navPathPoints.length) return;
+      if (navGpsWatchId !== null) {
+        navigator.geolocation.clearWatch(navGpsWatchId);
+        navGpsWatchId = null;
+      }
+      navSimRunning = true;
+      const simBtn = document.getElementById('btn-nav-sim');
+      const gpsBtn = document.getElementById('btn-nav-gps');
+      if (simBtn) simBtn.innerText = '⏸ Pause Sim';
+      if (gpsBtn) gpsBtn.className = 'px-2.5 py-1 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-100 font-medium transition';
+
+      if (navSimDistKm >= navTotalDistKm) navSimDistKm = 0;
+
+      // Smoothly advance along route polyline every 150ms (~25 seconds for full trip preview)
+      const stepKmPerTick = Math.max(navTotalDistKm / 160, 0.015);
+      navSimTimer = setInterval(() => {
+        if (!navActive || !navSimRunning) return;
+        navSimDistKm = Math.min(navSimDistKm + stepKmPerTick, navTotalDistKm);
+
+        let idx = 0;
+        while (idx < navPathPoints.length - 1 && navPathPoints[idx + 1].cumDistKm < navSimDistKm) {
+          idx++;
+        }
+        const p1 = navPathPoints[idx];
+        const p2 = navPathPoints[Math.min(idx + 1, navPathPoints.length - 1)];
+        const segLen = Math.max(p2.cumDistKm - p1.cumDistKm, 1e-6);
+        const t = Math.min(Math.max((navSimDistKm - p1.cumDistKm) / segLen, 0), 1);
+
+        const lat = p1.lat + (p2.lat - p1.lat) * t;
+        const lon = p1.lon + (p2.lon - p1.lon) * t;
+        const bearing = computeBearingDeg(p1.lat, p1.lon, p2.lat, p2.lon);
+        const passed = navPathPoints.slice(0, idx + 1).map(p => [p.lat, p.lon]);
+        passed.push([lat, lon]);
+
+        updateNavPositionOnMap(lat, lon, bearing, p1.legIdx, passed, navSimDistKm / navTotalDistKm);
+
+        if (navSimDistKm >= navTotalDistKm) {
+          stopNavSimulation();
+        }
+      }, 150);
+    }
+
+    function stopNavSimulation() {
+      navSimRunning = false;
+      if (navSimTimer) {
+        clearInterval(navSimTimer);
+        navSimTimer = null;
+      }
+      const simBtn = document.getElementById('btn-nav-sim');
+      if (simBtn) simBtn.innerText = '▶ Simulate Move';
+    }
+
+    function enableRealGpsNavigation(silent = false) {
+      if (!navigator.geolocation) {
+        if (!silent) alert('Geolocation is not supported in this browser.');
+        return;
+      }
+      stopNavSimulation();
+      const gpsBtn = document.getElementById('btn-nav-gps');
+      if (gpsBtn) gpsBtn.className = 'px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-bold transition';
+
+      if (navGpsWatchId !== null) navigator.geolocation.clearWatch(navGpsWatchId);
+      navGpsWatchId = navigator.geolocation.watchPosition(
+        (pos) => {
+          if (!navActive || navSimRunning || !navPathPoints.length) return;
+          const { latitude: uLat, longitude: uLon, heading } = pos.coords;
+
+          // Find closest vertex along route path
+          let bestIdx = 0;
+          let minKm = Infinity;
+          navPathPoints.forEach((p, i) => {
+            const d = haversineKmClient(uLat, uLon, p.lat, p.lon);
+            if (d < minKm) {
+              minKm = d;
+              bestIdx = i;
+            }
+          });
+
+          const closest = navPathPoints[bestIdx];
+          const next = navPathPoints[Math.min(bestIdx + 1, navPathPoints.length - 1)];
+          const bearing = (typeof heading === 'number' && !isNaN(heading))
+            ? heading
+            : computeBearingDeg(closest.lat, closest.lon, next.lat, next.lon);
+
+          const passed = navPathPoints.slice(0, bestIdx + 1).map(p => [p.lat, p.lon]);
+          const ratio = closest.cumDistKm / navTotalDistKm;
+          updateNavPositionOnMap(uLat, uLon, bearing, closest.legIdx, passed, ratio);
+        },
+        () => {
+          // On desktops without GPS, stay cleanly at Start so Simulate Move works anytime
+        },
+        { enableHighAccuracy: true, maximumAge: 3000, timeout: 8000 }
+      );
+    }
+
+    // -------------------------------------------------------------------------
+    // AI Help Chatbot Widget
+    // -------------------------------------------------------------------------
+    let aiChatOpen = false;
+    let aiChatBusy = false;
+    const aiChatHistory = [];
+
+    function toggleAIChat() {
+      aiChatOpen = !aiChatOpen;
+      document.getElementById('ai-chat-panel')?.classList.toggle('hidden', !aiChatOpen);
+      document.getElementById('ai-chat-fab')?.classList.toggle('hidden', aiChatOpen);
+      if (aiChatOpen) {
+        setTimeout(() => document.getElementById('ai-chat-input')?.focus(), 50);
+      }
+    }
+
+    function formatAIReplyHtml(text) {
+      return escapeHtml(text)
+        .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+        .replace(/\*(.+?)\*/g, '<em>$1</em>')
+        .replace(/\n/g, '<br/>');
+    }
+
+    function appendAIChatBubble(role, text) {
+      const box = document.getElementById('ai-chat-messages');
+      if (!box) return;
+      const div = document.createElement('div');
+      if (role === 'user') {
+        div.className = 'bg-blue-600 text-white p-2.5 rounded-xl rounded-tr-none ml-6 text-right shadow-sm';
+        div.innerText = text;
+      } else {
+        div.className = 'bg-white text-slate-800 p-2.5 rounded-xl border border-slate-200 mr-4 shadow-sm leading-relaxed';
+        div.innerHTML = formatAIReplyHtml(text);
+      }
+      box.appendChild(div);
+      box.scrollTop = box.scrollHeight;
+    }
+
+    function askAIPreset(promptText) {
+      const input = document.getElementById('ai-chat-input');
+      if (input) input.value = promptText;
+      sendAIMessage();
+    }
+
+    async function sendAIMessage(e) {
+      if (e) e.preventDefault();
+      if (aiChatBusy) return;
+      const input = document.getElementById('ai-chat-input');
+      const box = document.getElementById('ai-chat-messages');
+      const sendBtn = document.getElementById('ai-chat-send-btn');
+      const text = (input?.value || '').trim();
+      if (!text) return;
+
+      input.value = '';
+      appendAIChatBubble('user', text);
+
+      aiChatBusy = true;
+      if (sendBtn) sendBtn.disabled = true;
+      const typingEl = document.createElement('div');
+      typingEl.className = 'bg-white p-2 rounded-xl border border-slate-200 text-slate-400 text-[11px] italic mr-6';
+      typingEl.innerText = 'Thinking...';
+      box?.appendChild(typingEl);
+      if (box) box.scrollTop = box.scrollHeight;
+
+      const origId = document.getElementById('origin-select')?.value || null;
+      const destId = document.getElementById('dest-select')?.value || null;
+      const origName = customOriginPoint?.name || stopsData.find(s => s.id === origId)?.name || null;
+      const destName = customDestPoint?.name || stopsData.find(s => s.id === destId)?.name || null;
+
+      try {
+        const res = await fetch('/api/ai/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            message: text,
+            history: aiChatHistory.slice(-10),
+            current_origin_id: origId,
+            current_destination_id: destId,
+            current_origin_name: origName,
+            current_destination_name: destName
+          })
+        });
+        if (!res.ok) throw new Error('AI request failed');
+        const data = await res.json();
+        typingEl.remove();
+        const replyText = data.reply || 'Sorry, I could not generate a response.';
+        appendAIChatBubble('assistant', replyText);
+
+        aiChatHistory.push({ role: 'user', text });
+        aiChatHistory.push({ role: 'assistant', text: replyText });
+
+        const modeBadge = document.getElementById('ai-mode-badge');
+        if (modeBadge) {
+          if (data.ai_mode === 'gemini') modeBadge.innerText = 'Gemini AI';
+          else if (data.ai_mode === 'qwen-1.5b-local') modeBadge.innerText = 'Qwen 1.5B Local';
+          else modeBadge.innerText = 'Smart AI';
+        }
+
+        if (data.suggested_origin && data.suggested_destination) {
+          clearCustomPoint('origin');
+          clearCustomPoint('destination');
+          filterStopSelect('origin', data.suggested_origin);
+          filterStopSelect('destination', data.suggested_destination);
+          syncFilterFromSelect('origin');
+          syncFilterFromSelect('destination');
+          renderPreviewMarkers();
+          if (data.itinerary_preview) {
+            displayRouteResult(data.itinerary_preview);
+          } else {
+            planTrip();
+          }
+        }
+      } catch (err) {
+        typingEl.remove();
+        appendAIChatBubble('assistant', '⚠️ Could not reach the AI service right now.');
+      } finally {
+        aiChatBusy = false;
+        if (sendBtn) sendBtn.disabled = false;
+      }
+    }
+
+    let analyticsData = null;
+
+    async function loadAnalytics() {
+      try {
+        const res = await fetch('/api/transit/analytics');
+        if (!res.ok) return;
+        analyticsData = await res.json();
+        renderNetworkAnalytics();
+        renderTripAnalytics();
+      } catch (err) {
+        console.error('Failed to load analytics:', err);
+      }
+    }
+
+    function renderNetworkAnalytics() {
+      if (!analyticsData) return;
+      const c = analyticsData.counts || {};
+      const setTxt = (id, val) => { const el = document.getElementById(id); if (el) el.innerText = val; };
+      setTxt('an-stops-total', c.stops_total ?? '--');
+      setTxt('an-routes-total', `${c.routes_total ?? '--'} (+${c.walk_interchanges ?? 0} walks)`);
+      setTxt('an-schedules-total', (c.schedules_total ?? 0).toLocaleString());
+      setTxt('an-fares-total', (c.fare_rules_total ?? 0).toLocaleString());
+
+      const modesEl = document.getElementById('an-modes-container');
+      const modes = analyticsData.modes || [];
+      const maxStops = Math.max(1, ...modes.map(m => m.stops || 0));
+      const fareExtras = {
+        metro: 'KMRL distance slab • 20% off via Kochi1 Card',
+        water_metro: 'KWML flat corridor fare per jetty pair',
+        bus: 'KMRL / Feeder Bus fixed route fare'
+      };
+      if (modesEl) {
+        modesEl.innerHTML = modes.map(m => {
+          const pct = Math.round(((m.stops || 0) / maxStops) * 100);
+          const fareRange = (m.min_fare != null && m.max_fare != null)
+            ? (m.min_fare === m.max_fare ? `₹${m.min_fare}` : `₹${m.min_fare}–₹${m.max_fare}`)
+            : 'Varies';
+          return `
+            <div class="p-2.5 bg-slate-50 rounded-xl border border-slate-200 space-y-1.5">
+              <div class="flex items-center justify-between">
+                <span class="font-bold text-slate-800 flex items-center gap-1.5">
+                  <span class="w-2.5 h-2.5 rounded-full" style="background:${m.color}"></span>
+                  ${m.label}
+                </span>
+                <span class="text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded">${fareRange}</span>
+              </div>
+              <div class="w-full h-1.5 bg-slate-200 rounded-full overflow-hidden">
+                <div class="h-full rounded-full" style="width:${pct}%; background:${m.color}"></div>
+              </div>
+              <div class="flex items-center justify-between text-[10px] text-slate-500">
+                <span>${m.stops} stops • ${m.routes} route${m.routes === 1 ? '' : 's'} • ${(m.schedules || 0).toLocaleString()} departures</span>
+              </div>
+              <div class="text-[10px] text-slate-400">${fareExtras[m.mode] || ''}</div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      const routesEl = document.getElementById('an-routes-container');
+      if (routesEl) {
+        routesEl.innerHTML = (analyticsData.routes || []).map(r => {
+          const win = (r.first_departure && r.last_departure)
+            ? `${r.first_departure} – ${r.last_departure}`
+            : 'Frequency based';
+          return `
+            <div class="p-2 bg-white rounded-lg border border-slate-200 flex items-center justify-between gap-2">
+              <div class="min-w-0">
+                <div class="font-semibold text-slate-800 text-[11px] flex items-center gap-1.5 truncate">
+                  <span class="w-2 h-2 rounded-full flex-shrink-0" style="background:${r.color}"></span>
+                  <span class="truncate">${r.short_name}</span>
+                </div>
+                <div class="text-[10px] text-slate-400 truncate">${r.agency} • ${r.long_name}</div>
+              </div>
+              <div class="text-right flex-shrink-0">
+                <div class="text-[10px] font-semibold text-slate-700">${win}</div>
+                <div class="text-[9px] text-slate-400">${(r.schedules_count || 0).toLocaleString()} trips/day</div>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+    }
+
+    function renderTripAnalytics() {
+      const badge = document.getElementById('an-trip-badge');
+      const body = document.getElementById('an-trip-body');
+      if (!badge || !body) return;
+
+      const opt = currentRouteOptions?.[selectedOptionIndex];
+      if (!opt || !opt.legs?.length) {
+        badge.innerText = 'No route yet';
+        return;
+      }
+
+      const distKm = Number(opt.total_distance_km || 0);
+      const fare = Number(opt.total_fare || 0);
+      const kochi1 = Number(opt.kochi1_card_fare ?? Math.round(fare * 0.8));
+      const carCost = Math.max(30, Math.round(distKm * 12));
+      const savings = Math.max(0, carCost - kochi1);
+      const co2 = Number(opt.co2_saved_kg ?? (distKm * 0.12).toFixed(2));
+      badge.innerText = `Option ${selectedOptionIndex + 1} • ${distKm} km`;
+
+      const legDistTotals = {};
+      opt.legs.forEach(l => {
+        const m = l.mode || 'walk';
+        legDistTotals[m] = (legDistTotals[m] || 0) + Number(l.distance_km || 0);
+      });
+      const totalLegDist = Math.max(0.01, Object.values(legDistTotals).reduce((a, b) => a + b, 0));
+      const barColors = { metro: '#2563eb', water_metro: '#0d9488', city_boat: '#0891b2', bus: '#f97316', walk: '#64748b' };
+      const modeNames = { metro: 'Metro', water_metro: 'Water Metro', city_boat: 'Boat', bus: 'Bus', walk: 'Walk' };
+      const splitBarHtml = Object.entries(legDistTotals).map(([m, d]) => {
+        const pct = Math.max(4, Math.round((d / totalLegDist) * 100));
+        return `<div title="${modeNames[m] || m}: ${d.toFixed(2)} km (${pct}%)" style="width:${pct}%; background:${barColors[m] || '#64748b'}" class="h-full"></div>`;
+      }).join('');
+
+      body.innerHTML = `
+        <div class="grid grid-cols-3 gap-1.5 text-center">
+          <div class="bg-white/10 rounded-lg p-1.5">
+            <span class="text-[9px] text-slate-300 block">Cash Fare</span>
+            <span class="text-sm font-bold text-white">₹${fare}</span>
+          </div>
+          <div class="bg-blue-500/25 border border-blue-400/30 rounded-lg p-1.5">
+            <span class="text-[9px] text-blue-200 block">Kochi1 Card</span>
+            <span class="text-sm font-bold text-blue-200">₹${kochi1}</span>
+          </div>
+          <div class="bg-emerald-500/25 border border-emerald-400/30 rounded-lg p-1.5">
+            <span class="text-[9px] text-emerald-200 block">Est. Car/Cab</span>
+            <span class="text-sm font-bold text-emerald-200">~₹${carCost}</span>
+          </div>
+        </div>
+        <div class="flex items-center justify-between text-[11px] bg-white/5 px-2.5 py-1.5 rounded-lg">
+          <span>💰 Save ~<b>₹${savings}</b> vs cab</span>
+          <span>🌱 <b>${co2} kg CO₂</b> saved</span>
+        </div>
+        <div>
+          <div class="flex items-center justify-between text-[10px] text-slate-300 mb-1">
+            <span>Modal Distance Split</span>
+            <span>${opt.departure_time || '--'} → ${opt.arrival_time || '--'}</span>
+          </div>
+          <div class="w-full h-2 bg-slate-700 rounded-full overflow-hidden flex">${splitBarHtml}</div>
+        </div>
+      `;
     }
 
     function switchTab(tab) {
-      if (tab === 'plan') {
-        document.getElementById('tab-plan').classList.remove('hidden');
-        document.getElementById('tab-network').classList.add('hidden');
-      } else {
-        document.getElementById('tab-plan').classList.add('hidden');
-        document.getElementById('tab-network').classList.remove('hidden');
+      const tabs = ['plan', 'network', 'analytics'];
+      const activeCls = 'flex-1 py-1.5 px-2 rounded-md bg-white shadow-sm text-blue-600 font-semibold flex items-center justify-center gap-1 transition';
+      const idleCls = 'flex-1 py-1.5 px-2 rounded-md text-slate-600 hover:text-slate-900 flex items-center justify-center gap-1 transition';
+      tabs.forEach(t => {
+        const panel = document.getElementById(`tab-${t}`);
+        const btn = document.getElementById(`tab-${t}-btn`);
+        if (panel) panel.classList.toggle('hidden', t !== tab);
+        if (btn) btn.className = (t === tab) ? activeCls : idleCls;
+      });
+      if (tab === 'analytics') {
+        if (!analyticsData) loadAnalytics();
+        else renderTripAnalytics();
       }
     }
 
